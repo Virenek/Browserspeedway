@@ -14,7 +14,7 @@ const load = () =>
   (source ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/rider.glb`).then((g) => g.scene));
 
 const SCALE = 0.94;
-const PELVIS = new THREE.Vector3(-0.33, 0.86, 0);
+const PELVIS = new THREE.Vector3(-0.33, 0.79, 0); // pośladki dotykają siodła
 const PEG = new THREE.Vector3(-0.04, 0.46, 0.2); // kostka nad podnóżkiem, strona prawa
 const GRIP = new THREE.Vector3(0.29, 1.07, 0.36); // nadgarstek za manetką, strona prawa
 // pochylenie tułowia w przód (ujemne) i uniesienie głowy, radiany wokół osi z motocykla
@@ -126,6 +126,7 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
   const bones = new Map<string, THREE.Object3D>();
   const rest = new Map<THREE.Object3D, THREE.Quaternion>();
   let body: THREE.Object3D | undefined;
+  let seatY = 0;
   let seatZ = 0;
   load()
     .then((scene) => {
@@ -143,6 +144,7 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       body.updateMatrixWorld(true);
       const pelvis = bones.get('pelvis')!.getWorldPosition(new THREE.Vector3());
       body.position.copy(PELVIS).sub(pelvis);
+      seatY = body.position.y;
       seatZ = body.position.z;
       // głowa mieści się w kasku w każdej pozie, a i tak nigdy jej nie widać
       bones.get('Head')!.scale.setScalar(0.7);
@@ -193,6 +195,7 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       // 0 na prostej, 1 w pełnym złożeniu; skręt jest zawsze w lewo
       const t = THREE.MathUtils.smoothstep(turnLean, 0.1, 0.5);
       body.position.z = seatZ + 0.06 * t;
+      body.position.y = seatY - 0.025 * t; // w złożeniu pochylony tułów unosi pośladki
       lean.updateWorldMatrix(true, true);
       const frame = lean.getWorldQuaternion(new THREE.Quaternion());
       const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(frame);
