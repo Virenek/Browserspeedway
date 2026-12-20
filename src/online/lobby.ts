@@ -53,13 +53,27 @@ const metas = (channel: RealtimeChannel) =>
 function build(channel: RealtimeChannel, hooks: { sync(): void }, code: string, me: Meta, onChange: () => void): Lobby {
   const state: LobbyState = { code, me: me.id, members: [], settings: { ...DEFAULTS }, closed: false };
   let own = me;
+  let gone: ReturnType<typeof setTimeout> | undefined;
   const refresh = () => {
     const list = metas(channel);
     state.members = list.map(({ id, nick, joinedAt, host }) => ({ id, nick, joinedAt, host }));
     const host = list.find((m) => m.host);
-    if (host) state.settings = { track: host.track, level: host.level, max: host.max, public: host.public };
+    if (host) {
+      clearTimeout(gone);
+      gone = undefined;
+      state.closed = false;
+      state.settings = { track: host.track, level: host.level, max: host.max, public: host.public };
       if (own.host) advertise();
-    else if (!own.host) state.closed = true;
+    } else if (!own.host && gone === undefined) {
+      // chwilowa pusta synchronizacja to jeszcze nie koniec pokoju: czekamy, czy gospodarz wróci
+      gone = setTimeout(() => {
+        gone = undefined;
+        if (!metas(channel).some((m) => m.host)) {
+          state.closed = true;
+          onChange();
+        }
+      }, 3000);
+    }
     onChange();
   };
   const advert = { channel: null as RealtimeChannel | null, last: '', closed: false };
@@ -93,6 +107,7 @@ function build(channel: RealtimeChannel, hooks: { sync(): void }, code: string, 
       void channel.track(own);
     },
     leave() {
+      clearTimeout(gone);
       advert.closed = true;
       void (async () => {
         await advert.channel?.untrack();
