@@ -40,6 +40,18 @@ export function createAudio() {
   let finished = false;
   let inHeat = false;
 
+  const listeners: (() => void)[] = [];
+  const toggle = () => {
+    muted = !muted;
+    if (ctx) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
+    try {
+      localStorage.setItem('zuzel.mute', muted ? '1' : '0');
+    } catch {
+      // bez pamięci przeglądarki wyciszenie działa do odświeżenia
+    }
+    for (const listener of listeners) listener();
+  };
+
   // przeglądarka pozwala grać dopiero po klawiszu albo kliknięciu
   const unlock = () => {
     if (ctx) {
@@ -162,20 +174,16 @@ export function createAudio() {
 
   addEventListener('keydown', (e) => {
     unlock();
-    if (e.code !== 'KeyM' || e.repeat) return;
-    muted = !muted;
-    if (ctx) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
-    try {
-      localStorage.setItem('zuzel.mute', muted ? '1' : '0');
-    } catch {
-      // bez pamięci przeglądarki wyciszenie działa do odświeżenia
-    }
+    if (e.code === 'KeyM' && !e.repeat) toggle();
   });
   addEventListener('pointerdown', unlock);
   document.addEventListener('visibilitychange', () => void (document.hidden ? ctx?.suspend() : ctx?.resume()));
 
   return {
     volume,
+    toggle,
+    muted: () => muted,
+    onChange: (listener: () => void) => void listeners.push(listener),
     /** Wołane co klatkę; `heat` mówi, czy trwa bieg (w menu i przy wynikach silniki milczą). */
     update(heat: boolean, state: State, ear: Listener) {
       if (!ready || !ctx) return;

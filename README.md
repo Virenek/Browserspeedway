@@ -7,7 +7,12 @@ npm test
 npm run build
 ```
 
+## Menu
+Cztery pola startowe to tryby: **Single player** (gotowy), **Split screen**, **Utwórz pokój**
+i **Dołącz kodem** (wkrótce). Pod pierwszym polem jest format: jeden bieg albo pełne zawody (wkrótce).
+
 ## Sterowanie
+- **← →** w menu – wybór pola
 - **Enter** – pod taśmę; **Spacja** – rusz, gdy taśma pójdzie w górę (wcześniej to falstart), dalej silnik ciągnie sam
 - **← →** (przytrzymaj) – skręt; im dłużej, tym głębiej. Przeciwna strzałka szybko prostuje
 - **1–3** – poziom trudności (przed startem)

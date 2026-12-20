@@ -1,0 +1,85 @@
+import { LEVELS } from './riders';
+
+/** Tryby to cztery pola startowe; kolory jak kaski. Na razie gotowy jest tylko pierwszy. */
+export const MODES = [
+  { title: 'Single player', desc: 'Ty kontra trzech rywali. 4 okrążenia.', ready: true, levels: true },
+  { title: 'Split screen', desc: 'Dwóch graczy, jeden komputer.', ready: false, levels: true },
+  { title: 'Utwórz pokój', desc: 'Zostań gospodarzem i podaj znajomym kod.', ready: false, levels: false },
+  { title: 'Dołącz kodem', desc: 'Wpisz kod pokoju i stań pod taśmą.', ready: false, levels: false },
+];
+
+export const FORMATS = [
+  { label: 'Jeden bieg', ready: true },
+  { label: 'Pełne zawody', ready: false },
+];
+
+export interface Selection {
+  mode: number;
+  format: number;
+}
+
+export const canStart = (s: Selection) => MODES[s.mode]!.ready && FORMATS[s.format]!.ready;
+
+export interface MenuView extends Selection {
+  /** Poziom rywali osobno dla każdego trybu z botami. */
+  levels: number[];
+  muted: boolean;
+  help: boolean;
+}
+
+const HELP = `
+  <div class="help" role="dialog" aria-label="Sterowanie">
+    <div class="sheet">
+      <h2>Sterowanie</h2>
+      <dl>
+        <dt>Enter</dt><dd>pod taśmę</dd>
+        <dt>Spacja</dt><dd>rusz, gdy taśma pójdzie w górę</dd>
+        <dt>← →</dt><dd>skręt; im dłużej, tym głębiej (w menu: wybór pola)</dd>
+        <dt>1–3</dt><dd>poziom rywali</dd>
+        <dt>C</dt><dd>widok z trybuny</dd>
+        <dt>R / Esc</dt><dd>od nowa / menu</dd>
+        <dt>M</dt><dd>dźwięk włącz / wyłącz</dd>      </dl>
+      <button data-help>Zamknij (Esc)</button>
+    </div>
+  </div>`;
+
+export function menuHtml(v: MenuView) {
+  const gates = MODES.map((m, i) => {
+    const on = i === v.mode;
+    const levels =
+      on && m.levels
+        ? `<div class="levels" role="group" aria-label="Poziom rywali">${LEVELS.map(
+            (name, l) => `<button data-level="${l}" aria-pressed="${l === v.levels[i]}">${name}</button>`,
+          ).join('')}</div>`
+        : '';
+    return `<div class="gate gate${i + 1}${on ? ' on' : ''}">
+      <button class="pick" data-mode="${i}" aria-pressed="${on}">
+        <span class="top"><span class="no">${i + 1}</span><span class="tag">${m.ready ? 'Graj teraz' : 'Wkrótce'}</span></span>
+        <span class="name">${m.title}</span>
+        <span class="desc">${m.desc}</span>
+      </button>${levels}
+    </div>`;
+  }).join('');
+
+  const formats = FORMATS.map(
+    (f, i) =>
+      `<button data-format="${i}" aria-pressed="${i === v.format}">${f.label}${f.ready ? '' : '<em>Wkrótce</em>'}</button>`,
+  ).join('');
+
+  const ready = canStart(v);
+  return `<div class="menu">
+    <div class="tools">
+      <button data-help>Sterowanie</button>
+      <button data-sound aria-pressed="${!v.muted}">Dźwięk: ${v.muted ? 'wył.' : 'wł.'}</button>
+    </div>
+    <h1>Żużel</h1>
+    <div class="field">
+      <div class="tape" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="gates">${gates}</div>
+    </div>
+    <div class="formats" role="group" aria-label="Format">${formats}</div>
+    <button class="start" data-command="go"${ready ? '' : ' disabled'}>
+      <span>${ready ? 'Pod taśmę' : 'Wkrótce'}</span>${ready ? '<kbd>Enter ↵</kbd>' : ''}
+    </button>
+  </div>${v.help ? HELP : ''}`;
+}

@@ -70,7 +70,10 @@ export function startGame() {
       restart();
       return enter('heat');
     }
-    if (mode === 'menu') return enter('heat'); // z polami, które już widać
+    if (mode === 'menu') {
+      if (screens.canStart()) enter('heat'); // z polami, które już widać
+      return;
+    }
     if (mode === 'results') {
       lineup = (lineup + 1) | 0;
       restart();
@@ -82,7 +85,7 @@ export function startGame() {
   }
 
   const controls = createKeyboard(command);
-  const screens = createScreens(command);
+  const screens = createScreens(command, audio);
   createPanel(cfg, () => view.rebuildTrack(), audio.volume);
   restart();
   enter('menu');
