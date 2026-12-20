@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Pattern, Suit } from '../ui/riders';
+import { createHelmet } from './helmet';
 
 /**
  * Zawodnik: „Universal Base Characters” (Quaternius, CC0), samo ciało. Poza jest liczona w kodzie
@@ -21,7 +22,6 @@ const BEND: [string, number][] = [
   ['neck_01', 0.3], ['Head', 0.25],
 ];
 
-const BLACK = new THREE.Color(0x0e0e10);
 const PATTERNS: Pattern[] = ['sleeves', 'halves', 'chevron', 'stripes'];
 
 export interface Rider {
@@ -115,14 +115,7 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
   const root = new THREE.Group();
   const color = new THREE.Color(helmetColor);
 
-  const helmet = new THREE.Group();
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 14), new THREE.MeshLambertMaterial({ color }));
-  const goggles = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 0.075, 0.25),
-    new THREE.MeshLambertMaterial({ color: BLACK }),
-  );
-  goggles.position.set(0.135, 0, 0);
-  helmet.add(shell, goggles);
+  const helmet = createHelmet(color);
   helmet.visible = false;
   root.add(helmet);
 
@@ -147,6 +140,8 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       const pelvis = bones.get('pelvis')!.getWorldPosition(new THREE.Vector3());
       body.position.copy(PELVIS).sub(pelvis);
       seatZ = body.position.z;
+      // głowa mieści się w kasku w każdej pozie, a i tak nigdy jej nie widać
+      bones.get('Head')!.scale.setScalar(0.7);
       root.add(body);
     })
     .catch((e) => console.error('Nie udało się wczytać modelu zawodnika', e));
@@ -230,7 +225,11 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
         const grip = grips.localToWorld(new THREE.Vector3(GRIP.x, GRIP.y, GRIP.z * z).sub(origin));
         reach(`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, grip, dir(-0.3, -0.4 + 0.3 * t, z * (1 + t)));
       }
-      helmet.position.copy(lean.worldToLocal(worldPos(bone('Head')))).add(new THREE.Vector3(0.03, 0.08, 0));
+      // środek kasku leży wzdłuż osi głowy, więc przy przechyle głowa z niego nie ucieka
+      const up = new THREE.Vector3(0, 0.065, 0).applyQuaternion(bone('Head').getWorldQuaternion(new THREE.Quaternion()));
+      helmet.position.copy(lean.worldToLocal(worldPos(bone('Head')).add(up))).x += 0.015;
+      // głowa patrzy w łuk: trochę w dół, a w złożeniu trzyma się bliżej pionu
+      helmet.rotation.set(0.6 * turnLean * t, 0, -0.12);
       helmet.visible = true;
     },
   };
