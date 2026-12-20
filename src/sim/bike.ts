@@ -1,3 +1,4 @@
+import { atan, atan2, cos, hypot, sin } from './dmath';
 import type { Config } from './config';
 import { clamp, rad, wrapAngle } from './math';
 import { getGrip, locate } from './track';
@@ -19,8 +20,8 @@ export const isOut = (b: Bike) => b.fallen || b.excluded;
 /** Czy oba koła są za białą linią. */
 export function insideLine(b: Bike, cfg: Config): boolean {
   const { lineWidth, wheelBase } = cfg.rules;
-  const dx = Math.cos(b.heading) * wheelBase;
-  const dy = Math.sin(b.heading) * wheelBase;
+  const dx = cos(b.heading) * wheelBase;
+  const dy = sin(b.heading) * wheelBase;
   return (
     locate(cfg, b.x + dx, b.y + dy).offset < -lineWidth &&
     locate(cfg, b.x - dx, b.y - dy).offset < -lineWidth
@@ -36,7 +37,7 @@ export function shake(b: Bike, force: number, slow: number, cfg: Config) {
   b.vy *= 1 - slow * force;
 }
 
-export const speedOf = (b: Bike) => Math.hypot(b.vx, b.vy);
+export const speedOf = (b: Bike) => hypot(b.vx, b.vy);
 
 /**
  * Skręt pogłębia się, dopóki strzałka jest trzymana. Po puszczeniu wraca do zera,
@@ -72,7 +73,7 @@ export function stepBike(b: Bike, input: Input, cfg: Config, dt: number) {
   b.throttle += (clamp(input.throttle, 0, 1) - b.throttle) * Math.min(1, dt / cfg.engine.lag);
 
   let v = speedOf(b);
-  let course = v > 0.01 ? Math.atan2(b.vy, b.vx) : b.heading;
+  let course = v > 0.01 ? atan2(b.vy, b.vx) : b.heading;
   const slip = wrapAngle(course - b.heading);
   const grip = cfg.tyre.mu * b.grip * getGrip(b.x, b.y) * G;
 
@@ -80,7 +81,7 @@ export function stepBike(b: Bike, input: Input, cfg: Config, dt: number) {
   let drive =
     b.throttle * Math.min(cfg.engine.maxAccel, cfg.engine.powerPerMass / Math.max(v, 1));
   let side = grip * clamp(-slip / rad(cfg.tyre.peakSlipDeg), -1, 1);
-  const demand = Math.hypot(drive, side);
+  const demand = hypot(drive, side);
   if (demand > grip) {
     drive *= grip / demand;
     side *= grip / demand;
@@ -90,8 +91,8 @@ export function stepBike(b: Bike, input: Input, cfg: Config, dt: number) {
   let drag = cfg.drag.air * v * v + (v > 0.1 ? cfg.drag.rolling : 0);
   if (loc.offset < 0 && v > 3) drag += cfg.drag.infield;
 
-  const along = drive * Math.cos(slip) + cfg.tyre.scrub * side * Math.sin(slip) - drag;
-  const across = drive * Math.sin(-slip) + side * Math.cos(slip);
+  const along = drive * cos(slip) + cfg.tyre.scrub * side * sin(slip) - drag;
+  const across = drive * sin(-slip) + side * cos(slip);
 
   v = Math.max(0, v + along * dt);
 
@@ -110,13 +111,13 @@ export function stepBike(b: Bike, input: Input, cfg: Config, dt: number) {
     b.heading = wrapAngle(b.heading + b.yawRate * dt);
   }
 
-  b.vx = Math.cos(course) * v;
-  b.vy = Math.sin(course) * v;
+  b.vx = cos(course) * v;
+  b.vy = sin(course) * v;
   b.x += b.vx * dt;
   b.y += b.vy * dt;
   b.slip = v > 0.5 ? wrapAngle(course - b.heading) : 0;
 
-  const leanTarget = v > h.lowSpeed ? Math.atan(across / G) : 0;
+  const leanTarget = v > h.lowSpeed ? atan(across / G) : 0;
   b.lean += (leanTarget - b.lean) * Math.min(1, 10 * dt);
 
   const tooMuch =
@@ -155,12 +156,12 @@ function collideFence(b: Bike, cfg: Config, dt: number) {
   const { touchSpeed, scrapeDecel, restitution } = cfg.fence;
   const hard = vn > touchSpeed;
   if (vn > cfg.fall.fenceSpeed && b.finishTime === null) b.fallen = true;
-  const before = Math.atan2(b.vy, b.vx);
+  const before = atan2(b.vy, b.vx);
   const bounce = vn * (1 + (hard ? restitution : 0));
   b.vx -= bounce * loc.nx;
   b.vy -= bounce * loc.ny;
   // obróć motocykl razem z kierunkiem jazdy, żeby samo otarcie nie dawało uślizgu
-  if (speedOf(b) > 1) b.heading = wrapAngle(b.heading + wrapAngle(Math.atan2(b.vy, b.vx) - before));
+  if (speedOf(b) > 1) b.heading = wrapAngle(b.heading + wrapAngle(atan2(b.vy, b.vx) - before));
   b.scrape = 0.25;
   if (b.fallen) return;
   if (hard && (b.wobble === 0 || !b.hitFence)) {

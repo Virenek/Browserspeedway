@@ -1,3 +1,4 @@
+import { atan2, cos, hypot, sin } from './dmath';
 import { isOut, shake } from './bike';
 import type { Config } from './config';
 import { clamp, wrapAngle } from './math';
@@ -5,7 +6,7 @@ import type { Bike } from './types';
 
 /** Najbliższe sobie punkty na osiach dwóch motocykli: wektor od a do b. */
 function gapBetween(a: Bike, b: Bike, half: number) {
-  const axis = (k: Bike) => ({ x: Math.cos(k.heading), y: Math.sin(k.heading) });
+  const axis = (k: Bike) => ({ x: cos(k.heading), y: sin(k.heading) });
   const u = axis(a);
   const v = axis(b);
   const onAxis = (k: Bike, dir: { x: number; y: number }, px: number, py: number) =>
@@ -33,7 +34,7 @@ export function collide(bikes: Bike[], cfg: Config) {
       const b = bikes[j]!;
       if (isOut(a) || isOut(b) || a.finishTime !== null || b.finishTime !== null) continue;
       const gap = gapBetween(a, b, k.halfLength);
-      const d = Math.hypot(gap.x, gap.y);
+      const d = hypot(gap.x, gap.y);
       if (d >= 2 * k.radius || d < 1e-6) continue;
       const nx = gap.x / d;
       const ny = gap.y / d;
@@ -48,12 +49,12 @@ export function collide(bikes: Bike[], cfg: Config) {
       const impulse = ((1 + k.restitution) * closing) / 2;
       const rear = a.distance < b.distance ? a : b;
       for (const [bike, sign] of [[a, -1], [b, 1]] as const) {
-        const before = Math.atan2(bike.vy, bike.vx);
+        const before = atan2(bike.vy, bike.vx);
         bike.vx += sign * impulse * nx;
         bike.vy += sign * impulse * ny;
         // oś obraca się razem z prędkością, więc samo odbicie nie zmienia uślizgu
-        if (Math.hypot(bike.vx, bike.vy) > 3)
-          bike.heading = wrapAngle(bike.heading + wrapAngle(Math.atan2(bike.vy, bike.vx) - before));
+        if (hypot(bike.vx, bike.vy) > 3)
+          bike.heading = wrapAngle(bike.heading + wrapAngle(atan2(bike.vy, bike.vx) - before));
       }
       if (closing > k.fallSpeed) rear.fallen = true;
       else if (closing > k.wobbleSpeed) {

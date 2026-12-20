@@ -29,7 +29,7 @@ także szerokości) to szacunek. Wymiary siedzą w `src/sim/tracks.ts`.
 - **← →** (przytrzymaj) – skręt; im dłużej, tym głębiej. Przeciwna strzałka szybko prostuje
 - **1–3** – poziom trudności (przed startem)
 - **Enter** po upadku lub mecie – od razu wyniki
-- **R** – od nowa, **Esc** – menu, **C** – kamera z trybuny, **P** – panel strojenia
+- **R** – od nowa, **Esc** – menu, **C** – kamera z trybuny, **P** – panel strojenia (tylko wersja deweloperska)
 
 ## Split screen
 Dwóch graczy i dwóch rywali, ekran podzielony na pół.
@@ -50,7 +50,8 @@ Przy kolejności: **▲** rywal jest tyle sekund przed Tobą, **▼** tyle za To
 Strzałki nad dolną krawędzią to rywale do 15 m za plecami, po tej stronie, po której jadą.
 
 ## Strojenie fizyki
-Panel (klawisz **P**) zmienia wartości na żywo. „Kopiuj ustawienia” wrzuca je
+Panel (klawisz **P**) zmienia wartości na żywo. Jest w `npm run dev`; w buildzie tylko z `VITE_DEV_PANEL=1`.
+Bieg, w trakcie którego coś zmieniono, i każdy bieg na zmienionej fizyce jest nierankingowy. „Kopiuj ustawienia” wrzuca je
 do schowka jako JSON; na stałe wpisuje się je w `src/sim/config.ts`.
 
 | Objaw | Co ruszyć |
@@ -69,12 +70,21 @@ do schowka jako JSON; na stałe wpisuje się je w `src/sim/config.ts`.
 - `src/game/` – pętla i stany gry
 - `src/ui/` – HUD i panel
 
+## Zapis przejazdu
+Gra nagrywa każdy bieg w pamięci: ziarno, obsadę i zmiany wejść (`src/sim/replay.ts`).
+`replay(zapis)` rozgrywa go od nowa bez rysowania i daje te same czasy co do bitu, o ile zgadza się
+`SIM_VERSION` i hash konfiguracji. Dlatego `src/sim/` używa własnych funkcji z `dmath.ts`.
+Po zamierzonej zmianie fizyki: podbij `SIM_VERSION` i uruchom `npm run golden`.
+`npm run test:browsers` porównuje Chromium, Firefoksa i WebKit (najpierw `npx playwright install`).
+
 ## Stan
 MVP gotowe: menu, start spod taśmy, 4 okrążenia, 3 rywali i kolizje, wyniki, tor 400 m (14/20 m).
 Później: sterowanie dotykowe, pełny mecz (15 biegów, 3-2-1-0), zmienna nawierzchnia (`getGrip`).
 
 
 ## Zasoby
+Pełna lista z licencjami: `CREDITS.md`.
+
 `public/models/bike.glb` to własny model motocykla, budowany od zera skryptem `scripts/bike.py`
 w Blenderze 5.3.
 

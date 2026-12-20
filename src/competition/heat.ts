@@ -1,6 +1,6 @@
 /** Łączy bieg z programu z symulacją. */
 import type { Config } from '../sim/config';
-import { createState, standings, step } from '../sim/sim';
+import { createState, standings, step, type Options } from '../sim/sim';
 import type { State } from '../sim/types';
 import { RIDERS, type Look } from '../ui/riders';
 import { ENTRANTS, PLAYER } from './riders';
@@ -8,6 +8,9 @@ import type { Heat, Result, Tournament } from './tournament';
 
 export interface Setup {
   state: State;
+  /** ziarno i obsada, żeby bieg dało się nagrać i odtworzyć */
+  seed: number;
+  options: Options;
   /** wygląd zawodników w kolejności motocykli w symulacji */
   cast: Look[];
   /** zawodnik na każdym motocyklu */
@@ -25,12 +28,14 @@ export function setupHeat(t: Tournament, heat: Heat, cfg: Config, without = fals
     .filter((s) => !(without && s.rider === PLAYER))
     .sort((a, b) => Number(b.rider === PLAYER) - Number(a.rider === PLAYER));
   const seed = (t.seed + heat.index * 7919 + t.falseStarts * 104729) | 0;
-  const state = createState(cfg, seed, {
+  const options: Options = {
     players: seats[0]!.rider === PLAYER ? 1 : 0,
     riders: seats.map((s) => ({ field: s.gate, traits: ENTRANTS[s.rider]!.traits })),
-  });
+  };
   return {
-    state,
+    state: createState(cfg, seed, options),
+    seed,
+    options,
     cast: seats.map((s) => ({ name: ENTRANTS[s.rider]!.name, color: RIDERS[s.gate]!.color, suit: ENTRANTS[s.rider]!.suit })),
     riders: seats.map((s) => s.rider),
     gates: seats.map((s) => s.gate),

@@ -16,17 +16,19 @@ import { createKeyboard, type Command } from '../input/keyboard';
 import { isOut } from '../sim/bike';
 import { createView } from '../render/scene';
 import { defaultConfig } from '../sim/config';
-import { createState, DT, step } from '../sim/sim';
+import { createRecorder, type Recorder } from '../sim/replay';
+import { DT } from '../sim/sim';
 import { selectTrack } from '../sim/tracks';
 import type { State } from '../sim/types';
 import { createHud } from '../ui/hud';
-import { createPanel } from '../ui/panel';
 import { RIDERS } from '../ui/riders';
 import { createScreens } from '../ui/screens';
 import { computingHtml, heatHtml, tournamentHtml } from '../ui/tournament';
 
 const FALSE_START_PAUSE = 2.5; // s
 const RESULTS_DELAY = 1.5; // s od końca biegu do tabeli
+/** Panel strojenia tylko w `npm run dev` albo w buildzie z VITE_DEV_PANEL=1; inaczej nie trafia do paczki. */
+const DEV_PANEL = import.meta.env.DEV || import.meta.env.VITE_DEV_PANEL === '1';
 const WARNING = 'Powtórka startu\nNastępny falstart to wykluczenie';
 
 /**
@@ -44,6 +46,7 @@ export function startGame() {
 
   let mode: Mode = 'menu';
   let players = 1; // 2 = split screen
+  let recorder: Recorder; // nagrywa bieg, który stoi pod taśmą albo trwa
   let state: State;
   let prev: State;
   let seed = Date.now() | 0; // ziarno wybiera gra, symulacja sama nic nie losuje
@@ -59,8 +62,10 @@ export function startGame() {
     seed = (seed + 1) | 0;
     if (tour && current) {
       current.setup = setupHeat(tour, current.heat, cfg);
-      state = current.setup.state;
-    } else state = createState(cfg, seed, { lineup, players });
+      recorder = createRecorder(cfg, current.setup.seed, current.setup.options);
+      current.setup.state = recorder.state;
+    } else recorder = createRecorder(cfg, seed, { lineup, players });
+    state = recorder.state;
     prev = structuredClone(state);
     waited = 0;
     controls.reset();
@@ -169,7 +174,7 @@ export function startGame() {
 
   /** Po upadku lub mecie nie trzeba oglądać reszty: dolicz bieg od razu. */
   const finishNow = () => {
-    while (state.phase === 'racing') step(state, [], cfg); // gracze już nie jadą
+    while (state.phase === 'racing') recorder.step([]); // gracze już nie jadą
     prev = structuredClone(state);
     enter('results');
   };
@@ -231,7 +236,12 @@ export function startGame() {
 
   const controls = createKeyboard(command);
   const screens = createScreens(command, audio, cfg.ai.level);
-  createPanel(cfg, () => view.rebuildTrack(), audio.volume);
+  if (DEV_PANEL)
+    void import('../ui/panel').then(({ createPanel }) =>
+      createPanel(cfg, () => view.rebuildTrack(), audio.volume, () => recorder.taint()),
+    );
+  // podgląd zapisu przejazdu w konsoli
+  if (import.meta.env.DEV) Object.assign(window, { zapisPrzejazdu: () => recorder.record() });
   restart();
   enter('menu');
 
@@ -249,7 +259,7 @@ export function startGame() {
       }
       prev = structuredClone(state);
       const before = state.phase;
-      step(state, controls.forPlayers(players).map((c) => c.sample()), cfg);
+      recorder.step(controls.forPlayers(players).map((c) => c.sample()));
       // falstart liczy się od razu, więc Esc go nie kasuje
       if (tour && state.phase === 'falseStart' && before !== 'falseStart') {
         tour.falseStarts += 1;

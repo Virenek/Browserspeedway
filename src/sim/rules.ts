@@ -1,3 +1,4 @@
+import { hypot } from './dmath';
 import { insideLine, isOut } from './bike';
 import type { Config } from './config';
 import type { Bike } from './types';
@@ -9,7 +10,7 @@ import type { Bike } from './types';
 export function checkLine(b: Bike, others: Bike[], cfg: Config) {
   if (isOut(b) || b.finishTime !== null || b.pushed > 0 || !insideLine(b, cfg)) return;
   const avoiding = others.some(
-    (o) => o !== b && o.fallen && Math.hypot(o.x - b.x, o.y - b.y) < cfg.rules.avoidRadius,
+    (o) => o !== b && o.fallen && hypot(o.x - b.x, o.y - b.y) < cfg.rules.avoidRadius,
   );
   if (!avoiding) b.excluded = true;
 }

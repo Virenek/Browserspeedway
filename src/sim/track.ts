@@ -1,3 +1,4 @@
+import { atan2, cos, hypot, sin } from './dmath';
 import type { Config } from './config';
 import { clamp } from './math';
 
@@ -27,7 +28,7 @@ export function widthAt(cfg: Config, x: number, nx: number): number {
 export function locate(cfg: Config, x: number, y: number): TrackPoint {
   const half = cfg.track.straightLength / 2;
   const dx = x - clamp(x, -half, half);
-  const d = Math.hypot(dx, y);
+  const d = hypot(dx, y);
   const nx = d > 1e-9 ? dx / d : 0;
   const ny = d > 1e-9 ? y / d : -1;
   return { offset: d - innerRadius(cfg), width: widthAt(cfg, x, nx), nx, ny };
@@ -51,8 +52,8 @@ export function pointOnTrack(cfg: Config, s: number, offset: number | 'outer') {
   } else if (m < L + Math.PI * R) {
     const a = -Math.PI / 2 + (m - L) / R;
     cx = L / 2;
-    nx = Math.cos(a);
-    ny = Math.sin(a);
+    nx = cos(a);
+    ny = sin(a);
   } else if (m < 2 * L + Math.PI * R) {
     cx = L / 2 - (m - L - Math.PI * R);
     nx = 0;
@@ -60,12 +61,12 @@ export function pointOnTrack(cfg: Config, s: number, offset: number | 'outer') {
   } else {
     const a = Math.PI / 2 + (m - 2 * L - Math.PI * R) / R;
     cx = -L / 2;
-    nx = Math.cos(a);
-    ny = Math.sin(a);
+    nx = cos(a);
+    ny = sin(a);
   }
   const off = offset === 'outer' ? widthAt(cfg, cx + nx * R, nx) : offset;
   const r = innerRadius(cfg) + off;
-  return { x: cx + nx * r, y: ny * r, heading: Math.atan2(nx, -ny) };
+  return { x: cx + nx * r, y: ny * r, heading: atan2(nx, -ny) };
 }
 
 export const GATES = 4;
@@ -98,9 +99,9 @@ export function trackProgress(cfg: Config, x: number, y: number): number {
   const R = cfg.track.radius;
   const half = L / 2;
   const bend = Math.PI * R;
-  if (x > half) return half + (Math.atan2(y, x - half) + Math.PI / 2) * R;
+  if (x > half) return half + (atan2(y, x - half) + Math.PI / 2) * R;
   if (x < -half) {
-    const a = Math.atan2(y, x + half) - Math.PI / 2;
+    const a = atan2(y, x + half) - Math.PI / 2;
     return half + bend + L + (a < 0 ? a + 2 * Math.PI : a) * R;
   }
   if (y > 0) return half + bend + (half - x);
@@ -110,7 +111,7 @@ export function trackProgress(cfg: Config, x: number, y: number): number {
 /** Kierunek toru (rad) w danym miejscu. */
 export function trackHeading(cfg: Config, x: number, y: number): number {
   const { nx, ny } = locate(cfg, x, y);
-  return Math.atan2(nx, -ny);
+  return atan2(nx, -ny);
 }
 
 /** Miejsce na przyszłą mapę nawierzchni. */

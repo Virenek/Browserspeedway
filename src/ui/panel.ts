@@ -3,7 +3,7 @@ import { defaultConfig, type Config } from '../sim/config';
 import { TRACKS } from '../sim/tracks';
 
 /** Panel strojenia: zmienia obiekt konfiguracji na żywo. */
-export function createPanel(cfg: Config, onTrackChange: () => void, volume: Record<string, number>) {
+export function createPanel(cfg: Config, onTrackChange: () => void, volume: Record<string, number>, onTune: () => void) {
   const gui = new GUI({ title: 'Strojenie (klawisz P)' });
   const add = <T extends object>(folder: GUI, obj: T, key: keyof T & string, min: number, max: number, name: string) =>
     folder.add(obj as Record<string, number>, key, min, max).name(name);
@@ -65,11 +65,17 @@ export function createPanel(cfg: Config, onTrackChange: () => void, volume: Reco
         for (const key of Object.keys(fresh) as (keyof Config)[]) Object.assign(cfg[key], fresh[key]);
         cfg.ai.level = level;
         gui.controllersRecursive().forEach((c) => c.updateDisplay());
+        onTune();
         onTrackChange();
       },
     },
     'reset',
   ).name('Przywróć domyślne');
+
+  // głośność nie zmienia fizyki; wszystko inne czyni trwający bieg nierankingowym
+  gui.onChange(({ object }) => {
+    if (object !== volume) onTune();
+  });
 
   gui.hide(); // panel pojawia się po naciśnięciu P
 

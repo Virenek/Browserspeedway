@@ -1,3 +1,4 @@
+import { atan2, cos, hypot, sin } from '../dmath';
 import { insideLine, isOut, speedOf, stepBike } from '../bike';
 import type { Config } from '../config';
 import { clamp, rad, wrapAngle } from '../math';
@@ -5,6 +6,7 @@ import { nextRandom } from '../rng';
 import { locate, trackHeading, trackLength, trackProgress } from '../track';
 import type { Bike, Driver, Input, State, Traits } from '../types';
 
+const square = (v: number) => v * v;
 const PLAN_DT = 1 / 40;
 const FIRST = 0.2; // s trwania pierwszego ruchu w planie
 const ACTIONS = [0, -1, 1];
@@ -78,9 +80,9 @@ function cost(
     stepBike(bike, input, cfg, PLAN_DT);
     if (bike.fallen || (bike.pushed === 0 && insideLine(bike, cfg))) return sum + 1e5 * (steps - k);
     const { offset, width } = locate(cfg, bike.x, bike.y);
-    sum += (0.03 + 0.03 * level.wide) * (offset - lane) ** 2; // szeroko jadący pilnuje swojej linii
-    if (offset < 1) sum += 8 * (1 - offset) ** 2;
-    if (offset > width - 3) sum += 8 * (offset - width + 3) ** 2;
+    sum += (0.03 + 0.03 * level.wide) * square(offset - lane); // szeroko jadący pilnuje swojej linii
+    if (offset < 1) sum += 8 * square(1 - offset);
+    if (offset > width - 3) sum += 8 * square(offset - width + 3);
     if (bike.scrape > 0) sum += 25; // banda kosztuje prędkość i zaskakuje tych z tyłu
     const over = Math.abs(bike.slip) - safe;
     if (over > 0) sum += 300 * over * over;
@@ -89,19 +91,19 @@ function cost(
       const slow = o.scrape > 0 || o.wobble > 0 ? 1 - 0.25 * t : 1; // ten przy bandzie zwalnia
       const dx = bike.x - o.x - o.vx * slow * t;
       const dy = bike.y - o.y - o.vy * slow * t;
-      const along = dx * Math.cos(o.heading) + dy * Math.sin(o.heading);
-      const across = dy * Math.cos(o.heading) - dx * Math.sin(o.heading);
-      const gap = Math.hypot(along * 0.65, across);
-      if (gap < room) sum += 12 * (room - gap) ** 2;
+      const along = dx * cos(o.heading) + dy * sin(o.heading);
+      const across = dy * cos(o.heading) - dx * sin(o.heading);
+      const gap = hypot(along * 0.65, across);
+      if (gap < room) sum += 12 * square(room - gap);
     }
   }
   // dokąd prowadzi koniec planu: kierunek wzdłuż toru i miejsce za chwilę
   if (speedOf(bike) > 3) {
-    const error = wrapAngle(Math.atan2(bike.vy, bike.vx) - trackHeading(cfg, bike.x, bike.y));
+    const error = wrapAngle(atan2(bike.vy, bike.vx) - trackHeading(cfg, bike.x, bike.y));
     sum += 40 * error * error;
     const ahead = locate(cfg, bike.x + bike.vx * 0.5, bike.y + bike.vy * 0.5);
-    if (ahead.offset < 0.5) sum += 6 * (0.5 - ahead.offset) ** 2;
-    if (ahead.offset > ahead.width - 2) sum += 6 * (ahead.offset - ahead.width + 2) ** 2;
+    if (ahead.offset < 0.5) sum += 6 * square(0.5 - ahead.offset);
+    if (ahead.offset > ahead.width - 2) sum += 6 * square(ahead.offset - ahead.width + 2);
   }
   const length = trackLength(cfg);
   let gained =
