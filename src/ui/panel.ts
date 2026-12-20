@@ -2,7 +2,7 @@ import GUI from 'lil-gui';
 import { defaultConfig, type Config } from '../sim/config';
 
 /** Panel strojenia: zmienia obiekt konfiguracji na żywo. */
-export function createPanel(cfg: Config, onTrackChange: () => void) {
+export function createPanel(cfg: Config, onTrackChange: () => void, volume: Record<string, number>) {
   const gui = new GUI({ title: 'Strojenie (klawisz P)' });
   const add = <T extends object>(folder: GUI, obj: T, key: keyof T & string, min: number, max: number, name: string) =>
     folder.add(obj as Record<string, number>, key, min, max).name(name);
@@ -49,6 +49,9 @@ export function createPanel(cfg: Config, onTrackChange: () => void) {
   const track = gui.addFolder('Tor').close();
   add(track, cfg.track, 'straightWidth', 8, 18, 'szer. prostej').onFinishChange(onTrackChange);
   add(track, cfg.track, 'bendWidth', 10, 22, 'szer. łuku').onFinishChange(onTrackChange);
+
+  const sound = gui.addFolder('Dźwięk (M wycisza)').close();
+  for (const name of Object.keys(volume)) add(sound, volume, name, 0, 1.5, name);
 
   gui.add({ kopiuj: () => navigator.clipboard.writeText(JSON.stringify(cfg, null, 2)) }, 'kopiuj').name('Kopiuj ustawienia');
   gui.add(

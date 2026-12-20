@@ -36,6 +36,7 @@ export function createScreens(onCommand: (c: Command) => void) {
           <dt>← →</dt><dd>skręt; im dłużej, tym głębiej</dd>
           <dt>C</dt><dd>widok z trybuny</dd>
           <dt>R / Esc</dt><dd>od nowa / menu</dd>
+          <dt>M</dt><dd>dźwięk włącz / wyłącz</dd>
           <dt>P</dt><dd>strojenie fizyki</dd>
         </dl>`);
     },

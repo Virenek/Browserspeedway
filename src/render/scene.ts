@@ -46,6 +46,11 @@ export function createView(cfg: Config) {
 
   return {
     fromStand: () => stand,
+    /** Dla dźwięku: gdzie stoi kamera i w którą stronę patrzy. */
+    listener() {
+      const dir = camera.getWorldDirection(new THREE.Vector3());
+      return { x: camera.position.x, y: -camera.position.z, heading: Math.atan2(-dir.z, dir.x) };
+    },
     toggleCamera() {
       stand = !stand;
     },

@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "sounds": "node scripts/prepare-audio.mjs",
     "models:rider": "node scripts/prepare-rider.mjs",
     "models:fan": "node scripts/prepare-fan.mjs"
   },

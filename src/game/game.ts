@@ -1,3 +1,4 @@
+import { createAudio } from '../audio/audio';
 import { createKeyboard, type Command } from '../input/keyboard';
 import { isOut } from '../sim/bike';
 import { createView } from '../render/scene';
@@ -19,6 +20,7 @@ export function startGame() {
   const cfg = defaultConfig();
   const view = createView(cfg);
   const hud = createHud();
+  const audio = createAudio();
 
   let mode: Mode = 'menu';
   let state: State;
@@ -81,7 +83,7 @@ export function startGame() {
 
   const controls = createKeyboard(command);
   const screens = createScreens(command);
-  createPanel(cfg, () => view.rebuildTrack());
+  createPanel(cfg, () => view.rebuildTrack(), audio.volume);
   restart();
   enter('menu');
 
@@ -103,6 +105,7 @@ export function startGame() {
       else if (mode === 'heat' && state.phase === 'finished' && (waited += DT) > RESULTS_DELAY) enter('results');
     }
     view.draw(prev, state, pending / DT, dt);
+    audio.update(mode === 'heat', state, view.listener());
     if (mode === 'heat') hud.update(state, cfg, !view.fromStand());
     requestAnimationFrame(frame);
   };
