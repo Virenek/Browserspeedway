@@ -81,6 +81,7 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
     canStart: () => !menu.help && canStart(menu),
     /** Co wybrano w menu: liczba graczy i poziom rywali tego trybu. */
     selection: () => ({
+      mode: menu.mode,
       players: menu.mode === 1 ? 2 : 1,
       level: menu.levels[menu.mode] ?? level,
       track: menu.track,

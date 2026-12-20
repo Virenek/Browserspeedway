@@ -4,3 +4,5 @@
 .account label { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin: 8px 0; font-weight: 800; }
 .account input, .account select { font: inherit; min-width: 180px; box-sizing: border-box; }
 .account output { display: block; min-height: 1.4em; margin-top: 8px; text-align: center; }
+.account .seats { list-style: none; padding: 0; margin: 12px 0; font-weight: 800; } .account .seats em { opacity: .6; }
+.account .rooms { list-style: none; padding: 0; margin: 4px 0 12px; } .account .rooms button { width: 100%; text-align: left; margin: 2px 0; }

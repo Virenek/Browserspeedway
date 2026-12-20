@@ -1,3 +1,4 @@
+import { ENABLED } from '../account/config';
 import { TRACKS } from '../sim/tracks';
 import { escape } from './escape';
 import { LEVELS } from './riders';
@@ -6,13 +7,13 @@ import { LEVELS } from './riders';
 export const MODES = [
   { title: 'Single player', desc: 'Ty kontra trzech rywali. 4 okrążenia.', ready: true, levels: true },
   { title: 'Split screen', desc: 'Dwóch graczy, jeden komputer.', ready: true, levels: true },
-  { title: 'Utwórz pokój', desc: 'Zostań gospodarzem i podaj znajomym kod.', ready: false, levels: false },
-  { title: 'Dołącz kodem', desc: 'Wpisz kod pokoju i stań pod taśmą.', ready: false, levels: false },
+  { title: 'Utwórz pokój', desc: 'Zostań gospodarzem i podaj znajomym kod.', ready: ENABLED, levels: false },
+  { title: 'Dołącz', desc: 'Wybierz pokój z listy albo wpisz kod.', ready: ENABLED, levels: false },
 ];
 
 /** `modes`: w których trybach format już działa. */
 export const FORMATS = [
-  { label: 'Jeden bieg', modes: [0, 1] },
+  { label: 'Jeden bieg', modes: [0, 1, 2, 3] },
   { label: 'Pełne zawody', modes: [0] },
 ];
 

@@ -27,7 +27,7 @@ interface Hooks {
 
 let loading: Promise<SupabaseClient> | null = null;
 /** Biblioteka pobiera się dopiero, gdy ktoś się loguje albo już był zalogowany. */
-const client = () =>
+export const client = () =>
   (loading ??= import('@supabase/supabase-js').then(({ createClient }) =>
     createClient(URL_!, KEY!, { auth: { flowType: 'pkce' } }),
   ));

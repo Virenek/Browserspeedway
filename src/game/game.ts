@@ -25,6 +25,7 @@ import { selectTrack } from '../sim/tracks';
 import type { State } from '../sim/types';
 import { createAccountDialog } from '../ui/account';
 import { createHud } from '../ui/hud';
+import { createRoomDialog } from '../ui/room';
 import { RIDERS } from '../ui/riders';
 import { createScreens } from '../ui/screens';
 import { computingHtml, heatHtml, tournamentHtml } from '../ui/tournament';
@@ -225,6 +226,7 @@ export function startGame() {
     if (mode === 'menu') {
       if (!screens.canStart()) return;
       const chosen = screens.selection();
+      if (chosen.mode >= 2) return rooms.open(chosen.mode === 3);
       players = chosen.players;
       cfg.ai.level = chosen.level;
       if (chosen.tournament) return openTournament(chosen.level, chosen.track);
@@ -262,6 +264,10 @@ export function startGame() {
     },
   });
   const dialog = createAccountDialog(accounts);
+  const rooms = createRoomDialog(
+    () => signedIn?.profile?.nick,
+    () => ({ track, level: cfg.ai.level }),
+  );
   if (ENABLED) screens.setAccount(null);
   trackVisit();
   if (DEV_PANEL)
