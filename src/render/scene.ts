@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Config } from '../sim/config';
 import { rad, wrapAngle } from '../sim/math';
 import type { Bike, State } from '../sim/types';
@@ -20,6 +21,9 @@ export function createView(cfg: Config) {
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
   sun.position.set(30, 50, 20);
   scene.add(sun);
+
+  // tylko dla motocykli: scene.environment rozjaśniłoby też tor i zawodników
+  const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 
   let track = buildTrack(cfg);
   scene.add(track);
@@ -101,7 +105,7 @@ export function createView(cfg: Config) {
   };
 
   function addModel(i: number) {
-    const m = createBikeModel(RIDERS[i % RIDERS.length]!);
+    const m = createBikeModel({ ...RIDERS[i % RIDERS.length]!, env });
     scene.add(m.root);
     return m;
   }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { Suit } from '../ui/riders';
+import { frontPlate, paintBikePart, sidePanels, type Look } from './livery';
 import { createRider } from './rider';
 
 export interface BikeModel {
@@ -15,21 +15,14 @@ export interface BikeModel {
 
 let source: Promise<THREE.Group> | undefined;
 const loadBike = () =>
-  (source ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/bike.glb`).then((gltf) => {
-    gltf.scene.traverse((o) => {
-      // bez mapy otoczenia metal byłby prawie czarny
-      if (o instanceof THREE.Mesh) (o.material as THREE.MeshStandardMaterial).metalness = 0.15;
-    });
-    return gltf.scene;
-  }));
+  (source ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/bike.glb`).then((gltf) => gltf.scene));
 
 // pochylenie główki ramy względem pionu
 const RAKE = Math.atan2(0.257, 0.52);
 
-const mat = (color: string | number) => new THREE.MeshLambertMaterial({ color });
-
 /** Motocykl z zawodnikiem; oś +x to przód. */
-export function createBikeModel({ color: helmetColor, suit }: { color: string; suit: Suit }): BikeModel {
+export function createBikeModel(look: Look): BikeModel {
+  const { color: helmetColor, suit } = look;
   const root = new THREE.Group();
   const lean = new THREE.Group();
   root.add(lean);
@@ -50,10 +43,19 @@ export function createBikeModel({ color: helmetColor, suit }: { color: string; s
   const model: BikeModel = { root, lean, front, wheels: [], wheelRadius: 0.35, pose };
   loadBike()
     .then((source) => {
-      const parts = source.clone(); // geometria i materiały są wspólne dla wszystkich motocykli
+      const parts = source.clone(); // geometria jest wspólna, materiały maluje się osobno
       const part = (name: string) => parts.getObjectByName(name)!;
       const frontPart = part('front');
+      // położenie części w motocyklu, zanim zostaną przepięte
+      parts.updateMatrixWorld(true);
+      for (const name of ['body', 'front', 'rearWheel', 'frontWheel']) {
+        const mesh = part(name) as THREE.Mesh;
+        paintBikePart(mesh, mesh.getWorldPosition(new THREE.Vector3()), name.endsWith('Wheel'), look);
+      }
       head.position.copy(frontPart.position);
+      const plate = frontPlate(look);
+      plate.position.set(0.53, 0.9, 0).sub(frontPart.position);
+      frontParts.add(plate);
       frontPart.position.set(0, 0, 0);
       model.wheels.push(part('rearWheel'), part('frontWheel'));
       lean.add(part('body'), part('rearWheel'));
@@ -61,16 +63,7 @@ export function createBikeModel({ color: helmetColor, suit }: { color: string; s
     })
     .catch((e) => console.error('Nie udało się wczytać modelu motocykla', e));
 
-  const box = (m: THREE.Material, w: number, h: number, d: number, x: number, y: number, z = 0, tilt = 0) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-    mesh.position.set(x, y, z);
-    mesh.rotation.z = tilt;
-    lean.add(mesh);
-    return mesh;
-  };
-
-  box(mat(helmetColor), 0.34, 0.24, 0.02, -0.52, 0.72, 0.13); // tablice w kolorze kasku
-  box(mat(helmetColor), 0.34, 0.24, 0.02, -0.52, 0.72, -0.13);
+  lean.add(sidePanels(look));
 
   // prosty cień, żeby motocykl stał na torze
   const shadow = new THREE.Mesh(
