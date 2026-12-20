@@ -212,8 +212,8 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       // lewa strona motocykla to −z
       for (const [s, z] of [['l', -1], ['r', 1]] as const) {
         const foot = lean.localToWorld(new THREE.Vector3(PEG.x, PEG.y, PEG.z * z));
-        // kolana przy zbiorniku, węziej niż stopy na podnóżkach
-        const knee = dir(1, 0.6, -0.35 * z);
+        // kolana po obu stronach zbiornika, mniej więcej nad stopami
+        const knee = dir(1, 0.6, 0.02 * z);
         const out = s === 'l' ? t : 0;
         if (out > 0) {
           // stalowy but sunie po torze obok i przed siodłem
