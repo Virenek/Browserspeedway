@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "models:rider": "node scripts/prepare-rider.mjs"
+    "models:rider": "node scripts/prepare-rider.mjs",
+    "models:fan": "node scripts/prepare-fan.mjs"
   },
   "dependencies": {
     "lil-gui": "^0.21.0",

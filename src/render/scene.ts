@@ -16,7 +16,7 @@ export function createView(cfg: Config) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8fb4d6);
-  scene.fog = new THREE.Fog(0x8fb4d6, 120, 320);
+  scene.fog = new THREE.Fog(0xb9d0e4, 160, 520);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x556644, 1.6));
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
   sun.position.set(30, 50, 20);
@@ -26,21 +26,12 @@ export function createView(cfg: Config) {
   const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 
   let track = buildTrack(cfg);
-  scene.add(track);
-  // taśma startowa: idzie w górę po sygnale z symulacji
-  const tape = new THREE.Mesh(
-    new THREE.BoxGeometry(0.05, 0.08, 1),
-    new THREE.MeshBasicMaterial({ color: 0xffffff }),
-  );
-  scene.add(tape);
-  // lampa startowa: żółta „czekaj”, zielona po puszczeniu taśmy
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshBasicMaterial());
-  scene.add(lamp);
+  scene.add(track.group);
   const dust = createDust();
   scene.add(dust.points);
   const models: BikeModel[] = [];
 
-  const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 600);
+  const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 900);
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
@@ -63,12 +54,10 @@ export function createView(cfg: Config) {
       dust.clear();
     },
     rebuildTrack() {
-      scene.remove(track);
-      track.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.geometry.dispose();
-      });
+      scene.remove(track.group);
+      track.dispose();
       track = buildTrack(cfg);
-      scene.add(track);
+      scene.add(track.group);
     },
     draw(prev: State, cur: State, alpha: number, dt: number) {
       cur.bikes.forEach((b, i) => {
@@ -91,14 +80,7 @@ export function createView(cfg: Config) {
         if (b.scrape > 0 && !b.fallen) dust.emit(x, 0.6, -y, 0, 0, 2);
         if (i === 0) follow(b, x, y, heading, dt);
       });
-      const up = cur.phase === 'racing' || cur.phase === 'finished' ? cur.time - cur.tapeUpAt : 0;
-      const inner = cfg.track.radius - 1;
-      tape.scale.z = cfg.track.straightWidth;
-      tape.position.set(-0.15, 1 + Math.min(3, up * 14), inner + cfg.track.straightWidth / 2);
-      tape.visible = up < 1;
-      lamp.position.set(-0.15, 5, inner + cfg.track.straightWidth / 2);
-      lamp.material.color.set(cur.phase === 'set' ? 0xffb000 : 0x33dd66);
-      lamp.visible = cur.phase === 'set' || (up > 0 && up < 2);
+      track.update(cur, dt);
       dust.update(dt);
       renderer.render(scene, camera);
     },
