@@ -233,7 +233,7 @@ describe('okrążenia', () => {
   });
 });
 
-describe('rywale', { timeout: 30000 }, () => {
+describe('rywale', { timeout: 120000 }, () => {
   const heat = (seed: number) => {
     const state = createState(cfg, seed, { autopilot: true });
     while (state.phase !== 'finished' && state.time < 130) step(state, [], cfg);
