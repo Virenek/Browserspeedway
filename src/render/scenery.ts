@@ -4,7 +4,7 @@ import { innerRadius } from '../sim/track';
 import type { State } from '../sim/types';
 import { createCrowd } from './crowd';
 import { buildLandscape } from './landscape';
-import { buildMotoarena } from './motoarena';
+import { buildTorun } from './torun';
 import { createOfficials } from './officials';
 import { bake, box, mesh, pick } from './parts';
 import { STADIUMS } from './stadiums';
@@ -62,7 +62,7 @@ export function createScenery(cfg: Config) {
     crowd.stand(56, end + 8, 0, Math.PI / 2, false);
     crowd.stand(56, -(end + 8), 0, -Math.PI / 2, false);
     bake(crowd.group);
-  } else if (cfg.track.venue === 'motoarena') buildMotoarena(cfg, group, crowd);
+  } else if (cfg.track.venue === 'torun') buildTorun(cfg, group, crowd);
   else STADIUMS[cfg.track.venue]!(cfg, group, crowd);
 
   const officials = createOfficials(cfg);

@@ -1,6 +1,6 @@
 import type { Config } from './config';
 
-export type Venue = 'classic' | 'motoarena' | 'rybnik' | 'leszno' | 'wroclaw';
+export type Venue = 'classic' | 'torun' | 'rybnik' | 'leszno' | 'wroclaw';
 
 /** Tory do wyboru: wymiary dla symulacji i nazwa scenerii dla rysowania. */
 export const TRACKS: { name: string; desc: string; dims: Config['track'] }[] = [
@@ -12,9 +12,9 @@ export const TRACKS: { name: string; desc: string; dims: Config['track'] }[] = [
   {
     // wg miasta Toruń: 325 m, proste 62 m, łuki R31, szerokość 12 / 18 m
     // (R31 to krawężnik, linia pomiarowa biegnie 1 m dalej)
-    name: 'Motoarena Toruń',
+    name: 'Toruń',
     desc: '325 m',
-    dims: { venue: 'motoarena', straightLength: 62, radius: 32, straightWidth: 12, bendWidth: 18 },
+    dims: { venue: 'torun', straightLength: 62, radius: 32, straightWidth: 12, bendWidth: 18 },
   },
   // Długości z publikacji; proste i promienie dobrane tak, żeby się zgadzały (szacunek).
   {

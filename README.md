@@ -12,7 +12,7 @@ Cztery pola startowe to tryby: **Single player** i **Split screen** (gotowe), **
 i **Dołącz kodem** (wkrótce). Pod pierwszym polem jest format: jeden bieg albo pełne zawody (wkrótce).
 
 ## Tory
-W menu przyciskami albo **↑ ↓**: stadion klasyczny (400 m), Motoarena Toruń, Rybnik, Leszno i Wrocław.
+W menu przyciskami albo **↑ ↓**: stadion klasyczny (400 m), Toruń, Rybnik, Leszno i Wrocław.
 Stadiony są odtworzone na oko ze zdjęć; proste i promienie łuków (a w Rybniku i Wrocławiu
 także szerokości) to szacunek. Wymiary siedzą w `src/sim/tracks.ts`.
 

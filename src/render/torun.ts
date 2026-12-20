@@ -6,7 +6,7 @@ import { box } from './parts';
 import { ribbon } from './ribbon';
 
 /*
- * Motoarena Toruń ze zdjęć: zamknięty pierścień dwóch pięter krzesełek, żółtych
+ * Stadion w Toruniu ze zdjęć: zamknięty pierścień dwóch pięter krzesełek, żółtych
  * i niebieskich, jasny dach nad trybunami i częścią toru, otwarty środek.
  * Odległości `d` liczone są w metrach za bandą.
  */
@@ -89,7 +89,7 @@ function roofTexture() {
   return t;
 }
 
-export function buildMotoarena(cfg: Config, group: THREE.Group, crowd: ReturnType<typeof createCrowd>) {
+export function buildTorun(cfg: Config, group: THREE.Group, crowd: ReturnType<typeof createCrowd>) {
   const lettered = ({ x, z, tier }: Seat) => tier === 1 && z < 0 && Math.abs(x) < WORD / 2 + 2;
   buildStands(cfg, group, crowd, {
     tiers: TIERS,
@@ -106,7 +106,7 @@ export function buildMotoarena(cfg: Config, group: THREE.Group, crowd: ReturnTyp
   group.add(ribbon(cfg, at(4.6, 0), at(4.6, 1.1), new THREE.MeshLambertMaterial({ color: 0x585c63, side })));
   // za ostatnim rzędem ściana, a nad nią prześwit pod dachem
   group.add(ribbon(cfg, at(BACK, 0), at(BACK, 11.6), new THREE.MeshLambertMaterial({ color: 0x3f444c, side })));
-  group.add(ribbon(cfg, at(BACK + 0.2, 8), at(BACK + 0.2, 10), band('MOTOARENA TORUŃ', '#f2c200', '#1f56b5', 6)));
+  group.add(ribbon(cfg, at(BACK + 0.2, 8), at(BACK + 0.2, 10), band('TORUŃ', '#f2c200', '#1f56b5', 6)));
 
   // dach: bez oświetlenia, bo od spodu byłby czarny
   const roof = new THREE.MeshBasicMaterial({ map: roofTexture(), side, fog: false });

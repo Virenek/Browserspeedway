@@ -5,7 +5,7 @@ import { trackLength } from '../src/sim/track';
 import { selectTrack, TRACKS } from '../src/sim/tracks';
 
 describe('tory', () => {
-  it('Motoarena ma 325 m', () => {
+  it('Toruń ma 325 m', () => {
     const cfg = defaultConfig();
     selectTrack(cfg, 1);
     expect(trackLength(cfg)).toBeCloseTo(325, 0);
