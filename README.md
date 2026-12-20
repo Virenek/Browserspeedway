@@ -69,6 +69,20 @@ do schowka jako JSON; na stałe wpisuje się je w `src/sim/config.ts`.
 - `src/render/` – Three.js, tylko czyta stan
 - `src/game/` – pętla i stany gry
 - `src/ui/` – HUD i panel
+- `src/account/` – logowanie, profil, zapis w chmurze i analityka
+
+## Konta
+Gość gra jak dotąd. Po zalogowaniu przez Google: nick, kraj i kevlar oraz turniej zapisany na koncie.
+Baza i uprawnienia (RLS) są w `supabase/migrations/`; integracja GitHub w Supabase wdraża je z `main`.
+Adres projektu i publiczny klucz są w `.env`; bez nich przycisk logowania się nie pokazuje.
+Analityka nie ma identyfikatora gracza, liczy tylko poza `npm run dev`; zapytania w `supabase/analityka.sql`.
+Premium testowo, w SQL Editor:
+
+```sql
+insert into entitlements (user_id, premium_until, source)
+select id, now() + interval '30 days', 'test' from auth.users where email = 'adres@przyklad.pl'
+on conflict (user_id) do update set premium_until = excluded.premium_until;
+```
 
 ## Zapis przejazdu
 Gra nagrywa każdy bieg w pamięci: ziarno, obsadę i zmiany wejść (`src/sim/replay.ts`).

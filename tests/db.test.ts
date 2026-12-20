@@ -1,0 +1,86 @@
+/** Uprawnienia bazy na Postgresie w WASM; `auth` i role to atrapy tego, co daje Supabase. */
+import { PGlite } from '@electric-sql/pglite';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+const A = '00000000-0000-0000-0000-00000000000a';
+const B = '00000000-0000-0000-0000-00000000000b';
+const db = new PGlite();
+
+/** Zapytanie jako dany użytkownik; bez `who` jako gość. */
+async function as(who: string | null, sql: string) {
+  await db.exec(`set test.uid = '${who ?? ''}'; set role ${who ? 'authenticated' : 'anon'}`);
+  try {
+    return await db.query<Record<string, unknown>>(sql);
+  } finally {
+    await db.exec('reset role');
+  }
+}
+
+const profile = (id: string, nick: string) =>
+  `insert into profiles values ('${id}', '${nick}', 'PL', '#000000', '#ffffff', 'halves', 7)`;
+
+beforeAll(async () => {
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+    grant usage on schema public, auth to anon, authenticated, service_role;
+  `);
+  const files = import.meta.glob<string>('../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true });
+  for (const path of Object.keys(files).sort()) await db.exec(files[path]!);
+  await db.exec(`insert into auth.users values ('${A}'), ('${B}')`);
+  await as(A, profile(A, 'Janek'));
+  await db.exec(`insert into entitlements values ('${A}', now() + interval '1 day', 'test')`);
+  await as(A, `insert into saves values ('${A}', 'turniej', '{}')`);
+}, 60_000);
+
+describe('profile', () => {
+  it('nie pozwalają zmienić ani podszyć się pod cudzy', async () => {
+    expect((await as(B, `update profiles set nick = 'Zly' where id = '${A}'`)).affectedRows).toBe(0);
+    await expect(as(B, profile(A, 'Inny'))).rejects.toThrow(/row-level security/);
+  });
+  it('mają nick unikalny bez względu na wielkość liter', async () => {
+    await expect(as(B, profile(B, 'JANEK'))).rejects.toThrow(/profiles_nick_key/);
+  });
+  it('odrzucają zły nick', async () => {
+    await expect(as(B, profile(B, '<b>x</b>'))).rejects.toThrow(/check/);
+  });
+  it('są niewidoczne dla gościa', async () => {
+    await expect(as(null, 'select * from profiles')).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('Premium', () => {
+  it('nie da się go sobie nadać ani przedłużyć', async () => {
+    await expect(as(B, `insert into entitlements values ('${B}', now() + interval '1 year', 'x')`)).rejects.toThrow(/permission denied/);
+    await expect(as(A, `update entitlements set premium_until = 'infinity'`)).rejects.toThrow(/permission denied/);
+  });
+  it('has_premium mówi prawdę tylko właścicielowi', async () => {
+    const ask = async (who: string, about = '') => (await as(who, `select has_premium(${about}) as p`)).rows[0]!.p;
+    expect(await ask(A)).toBe(true);
+    expect(await ask(B)).toBe(false);
+    expect(await ask(B, `'${A}'`)).toBe(false);
+  });
+});
+
+describe('zapisy i analityka', () => {
+  it('cudzego zapisu nie widać i nie da się usunąć', async () => {
+    expect((await as(B, 'select * from saves')).rows).toHaveLength(0);
+    expect((await as(B, 'delete from saves')).affectedRows).toBe(0);
+  });
+  it('zdarzenie może dopisać każdy, ale nikt z klienta go nie przeczyta', async () => {
+    await as(null, `insert into events (type, days) values ('visit', 0)`);
+    await expect(as(A, 'select * from events')).rejects.toThrow(/permission denied/);
+    await expect(as(null, `insert into events (at, type, days) values (now(), 'visit', 0)`)).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe('usunięcie konta', () => {
+  it('kasuje tylko własne konto razem z danymi', async () => {
+    await expect(as(null, 'select delete_account()')).rejects.toThrow(/permission denied/);
+    await as(A, 'select delete_account()');
+    const left = await db.query('select (select count(*) from auth.users)::int as users, (select count(*) from profiles)::int as profiles, (select count(*) from saves)::int as saves');
+    expect(left.rows[0]).toEqual({ users: 1, profiles: 0, saves: 0 });
+  });
+});

@@ -1,0 +1,6 @@
+.account { background: #141210; color: #fff; border: 4px solid #fff; padding: 24px 32px; max-height: 92vh; font-family: Archivo, system-ui, sans-serif; }
+.account::backdrop { background: #141210cc; }
+.account h2 { margin: 0; font: 400 40px/1.2 Anton, Impact, sans-serif; text-transform: uppercase; }
+.account label { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin: 8px 0; font-weight: 800; }
+.account input, .account select { font: inherit; min-width: 180px; box-sizing: border-box; }
+.account output { display: block; min-height: 1.4em; margin-top: 8px; text-align: center; }

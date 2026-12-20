@@ -1,3 +1,6 @@
+import { createAccount, type Account } from '../account/account';
+import { trackHeat, trackVisit, type GameMode } from '../account/analytics';
+import { ENABLED } from '../account/config';
 import { createAudio } from '../audio/audio';
 import type { Job } from '../competition/bots.worker';
 import { heatResult, setupHeat, type Setup } from '../competition/heat';
@@ -20,6 +23,7 @@ import { createRecorder, type Recorder } from '../sim/replay';
 import { DT } from '../sim/sim';
 import { selectTrack } from '../sim/tracks';
 import type { State } from '../sim/types';
+import { createAccountDialog } from '../ui/account';
 import { createHud } from '../ui/hud';
 import { RIDERS } from '../ui/riders';
 import { createScreens } from '../ui/screens';
@@ -51,6 +55,7 @@ export function startGame() {
   let prev: State;
   let seed = Date.now() | 0; // ziarno wybiera gra, symulacja sama nic nie losuje
   let lineup = seed; // pola startowe i rywale: zmieniają się dopiero w nowym biegu
+  let track = 0; // indeks w TRACKS
   let waited = 0; // czas w fazie, po której gra sama przechodzi dalej
 
   let tour: Tournament | null = null;
@@ -72,11 +77,17 @@ export function startGame() {
     view.reset();
   };
 
+  const gameMode = (): GameMode => (tour ? 'turniej' : players > 1 ? 'split' : 'single');
+
   const enter = (next: Mode) => {
+    if (next === 'results' && mode === 'heat') trackHeat('finish', gameMode(), track);
     mode = next;
     hud.visible(next === 'heat');
     hud.split(players);
-    if (next === 'menu') screens.menu();
+    if (next === 'menu') {
+      screens.menu();
+      void accounts.sync(); // zaległe scalanie zapisu czeka na menu
+    }
     else if (next === 'results') showResults();
     else if (next === 'heat') screens.hide();
   };
@@ -108,7 +119,8 @@ export function startGame() {
     worker.postMessage({ tournament: tour!, heat, cfg, without } satisfies Job);
   };
 
-  const setTrack = (track: number) => {
+  const setTrack = (next: number) => {
+    track = next;
     selectTrack(cfg, track);
     view.rebuildTrack();
     screens.setTrack(track);
@@ -235,7 +247,23 @@ export function startGame() {
   }
 
   const controls = createKeyboard(command);
-  const screens = createScreens(command, audio, cfg.ai.level);
+  let signedIn: Account | null = null;
+  const screens = createScreens(command, audio, cfg.ai.level, () => {
+    if (signedIn) dialog.open(signedIn);
+    else void accounts.signIn();
+  });
+  const accounts = createAccount({
+    idle: () => mode === 'menu',
+    onChange(account) {
+      signedIn = account;
+      screens.setAccount(account ? (account.profile?.nick ?? 'Konto') : null);
+      // nowy kevlar: zbudowane modele trzeba zrobić od nowa
+      view.setCast(current?.setup.cast ?? RIDERS);
+    },
+  });
+  const dialog = createAccountDialog(accounts);
+  if (ENABLED) screens.setAccount(null);
+  trackVisit();
   if (DEV_PANEL)
     void import('../ui/panel').then(({ createPanel }) =>
       createPanel(cfg, () => view.rebuildTrack(), audio.volume, () => recorder.taint()),
@@ -260,6 +288,7 @@ export function startGame() {
       prev = structuredClone(state);
       const before = state.phase;
       recorder.step(controls.forPlayers(players).map((c) => c.sample()));
+      if (state.phase === 'racing' && before !== 'racing') trackHeat('start', gameMode(), track);
       // falstart liczy się od razu, więc Esc go nie kasuje
       if (tour && state.phase === 'falseStart' && before !== 'falseStart') {
         tour.falseStarts += 1;
