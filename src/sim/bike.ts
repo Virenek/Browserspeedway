@@ -1,0 +1,176 @@
+import type { Config } from './config';
+import { clamp, rad, wrapAngle } from './math';
+import { getGrip, locate } from './track';
+import type { Bike, Input } from './types';
+
+const G = 9.81;
+
+export function createBike(x: number, y: number, heading: number): Bike {
+  return {
+    x, y, vx: 0, vy: 0, heading, yawRate: 0, turn: 0,
+    throttle: 0, slip: 0, lean: 0, overSlip: 0, fallen: false, wobble: 0, shake: 0, hitFence: false, scrape: 0, pushed: 0, excluded: false,
+    nextGate: 1, lapTimes: [], finishTime: null, distance: 0,
+  };
+}
+
+/** Poza biegiem: leży albo został wykluczony. */
+export const isOut = (b: Bike) => b.fallen || b.excluded;
+
+/** Czy oba koła są za białą linią. */
+export function insideLine(b: Bike, cfg: Config): boolean {
+  const { lineWidth, wheelBase } = cfg.rules;
+  const dx = Math.cos(b.heading) * wheelBase;
+  const dy = Math.sin(b.heading) * wheelBase;
+  return (
+    locate(cfg, b.x + dx, b.y + dy).offset < -lineWidth &&
+    locate(cfg, b.x - dx, b.y - dy).offset < -lineWidth
+  );
+}
+
+/** Zachwianie: oś odchyla się od kierunku jazdy, więc uślizg trzeba wyprowadzić. */
+export function shake(b: Bike, force: number, slow: number, cfg: Config) {
+  b.wobble = cfg.collision.wobbleTime;
+  b.shake = force;
+  b.heading = wrapAngle(b.heading - Math.sign(b.slip || 1) * cfg.collision.wobbleKick * force);
+  b.vx *= 1 - slow * force;
+  b.vy *= 1 - slow * force;
+}
+
+export const speedOf = (b: Bike) => Math.hypot(b.vx, b.vy);
+
+/**
+ * Skręt pogłębia się, dopóki strzałka jest trzymana. Po puszczeniu wraca do zera,
+ * a strzałka w przeciwną stronę prostuje jeszcze szybciej i przechodzi w skręt.
+ */
+function updateTurn(b: Bike, input: Input, cfg: Config, dt: number) {
+  const dir = -Math.sign(input.steer);
+  const t = cfg.turn;
+  if (b.turn * dir > 0 || (b.turn === 0 && dir !== 0)) {
+    const rate = Math.abs(b.turn) < t.softDepth ? t.fastRate : t.slowRate;
+    b.turn = clamp(b.turn + dir * rate * Math.abs(input.steer) * dt, -t.maxRight, 1);
+  } else {
+    const back = (dir === 0 ? t.releaseRate : t.counterRate) * dt;
+    b.turn = Math.abs(b.turn) <= back ? 0 : b.turn - Math.sign(b.turn) * back;
+  }
+}
+
+export function stepBike(b: Bike, input: Input, cfg: Config, dt: number) {
+  if (b.fallen) {
+    slide(b, cfg, dt);
+    return;
+  }
+  b.wobble = Math.max(0, b.wobble - dt);
+  b.scrape = Math.max(0, b.scrape - dt);
+  b.pushed = Math.max(0, b.pushed - dt);
+  updateTurn(b, input, cfg, dt);
+  if (b.hitFence && b.wobble > 0) {
+    // po uderzeniu w bandę prędkość spada przez cały czas zachwiania, tym mocniej, im silniejsze
+    const keep = 1 - (cfg.fence.hitSlow * b.shake * dt) / cfg.collision.wobbleTime;
+    b.vx *= keep;
+    b.vy *= keep;
+  }
+  b.throttle += (clamp(input.throttle, 0, 1) - b.throttle) * Math.min(1, dt / cfg.engine.lag);
+
+  let v = speedOf(b);
+  let course = v > 0.01 ? Math.atan2(b.vy, b.vx) : b.heading;
+  const slip = wrapAngle(course - b.heading);
+  const grip = cfg.tyre.mu * getGrip(b.x, b.y) * G;
+
+  // koło przyczepności: napęd + siła boczna nie mogą przekroczyć `grip`
+  let drive =
+    b.throttle * Math.min(cfg.engine.maxAccel, cfg.engine.powerPerMass / Math.max(v, 1));
+  let side = grip * clamp(-slip / rad(cfg.tyre.peakSlipDeg), -1, 1);
+  const demand = Math.hypot(drive, side);
+  if (demand > grip) {
+    drive *= grip / demand;
+    side *= grip / demand;
+  }
+
+  const loc = locate(cfg, b.x, b.y);
+  let drag = cfg.drag.air * v * v + (v > 0.1 ? cfg.drag.rolling : 0);
+  if (loc.offset < 0 && v > 3) drag += cfg.drag.infield;
+
+  const along = drive * Math.cos(slip) + cfg.tyre.scrub * side * Math.sin(slip) - drag;
+  const across = drive * Math.sin(-slip) + side * Math.cos(slip);
+
+  v = Math.max(0, v + along * dt);
+
+  const h = cfg.handling;
+  if (v < h.lowSpeed) {
+    // przy małej prędkości motocykl po prostu jedzie tam, gdzie patrzy
+    b.yawRate = b.turn * h.lowSpeedYaw * Math.min(1, v / 2);
+    b.heading = wrapAngle(b.heading + b.yawRate * dt);
+    course = b.heading + wrapAngle(course - b.heading) * Math.max(0, 1 - 8 * dt);
+  } else {
+    const courseRate = across / v;
+    course += courseRate * dt;
+    const targetSlip = -b.turn * rad(h.maxSlipDeg);
+    const targetYaw = courseRate + h.slipResponse * wrapAngle(slip - targetSlip);
+    b.yawRate += (targetYaw - b.yawRate) * Math.min(1, h.yawResponse * dt);
+    b.heading = wrapAngle(b.heading + b.yawRate * dt);
+  }
+
+  b.vx = Math.cos(course) * v;
+  b.vy = Math.sin(course) * v;
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+  b.slip = v > 0.5 ? wrapAngle(course - b.heading) : 0;
+
+  const leanTarget = v > h.lowSpeed ? Math.atan(across / G) : 0;
+  b.lean += (leanTarget - b.lean) * Math.min(1, 10 * dt);
+
+  const tooMuch =
+    v > h.lowSpeed &&
+    (Math.abs(b.slip) > rad(cfg.fall.slipDeg) || Math.abs(b.lean) > rad(cfg.fall.leanDeg));
+  b.overSlip = tooMuch ? b.overSlip + dt : 0;
+  if (b.overSlip > cfg.fall.slipTime && b.finishTime === null) b.fallen = true;
+
+  if (!b.excluded && b.finishTime === null && v > cfg.fall.grassSpeed && locate(cfg, b.x, b.y).offset < -cfg.fall.grassDepth) b.fallen = true;
+
+  collideFence(b, cfg, dt);
+}
+
+function slide(b: Bike, cfg: Config, dt: number) {
+  const v = speedOf(b);
+  const next = Math.max(0, v - cfg.fall.slideDecel * dt);
+  const k = v > 0 ? next / v : 0;
+  b.vx *= k;
+  b.vy *= k;
+  b.x += b.vx * dt;
+  b.y += b.vy * dt;
+  if (next > 0) b.heading = wrapAngle(b.heading + Math.sign(b.turn || 1) * (next / 6) * dt);
+  b.throttle = 0;
+  collideFence(b, cfg, dt);
+}
+
+/** Banda: dotknięcie tylko trze, uderzenie chwieje i zabiera prędkość, mocne wywraca. */
+function collideFence(b: Bike, cfg: Config, dt: number) {
+  const loc = locate(cfg, b.x, b.y);
+  const over = loc.offset + cfg.fence.radius - loc.width;
+  if (over <= 0) return;
+  b.x -= loc.nx * over;
+  b.y -= loc.ny * over;
+  const vn = b.vx * loc.nx + b.vy * loc.ny;
+  if (vn <= 0) return;
+  const { touchSpeed, scrapeDecel, restitution } = cfg.fence;
+  const hard = vn > touchSpeed;
+  if (vn > cfg.fall.fenceSpeed && b.finishTime === null) b.fallen = true;
+  const before = Math.atan2(b.vy, b.vx);
+  const bounce = vn * (1 + (hard ? restitution : 0));
+  b.vx -= bounce * loc.nx;
+  b.vy -= bounce * loc.ny;
+  // obróć motocykl razem z kierunkiem jazdy, żeby samo otarcie nie dawało uślizgu
+  if (speedOf(b) > 1) b.heading = wrapAngle(b.heading + wrapAngle(Math.atan2(b.vy, b.vx) - before));
+  b.scrape = 0.25;
+  if (b.fallen) return;
+  if (hard && (b.wobble === 0 || !b.hitFence)) {
+    const force = clamp((vn - touchSpeed) / (cfg.fall.fenceSpeed - touchSpeed), 0, 1);
+    b.hitFence = true;
+    shake(b, Math.max(0.2, force), 0, cfg); // prędkość ucieka stopniowo, w stepBike
+  } else {
+    const v = speedOf(b);
+    const k = v > 0 ? Math.max(0, v - scrapeDecel * dt) / v : 0;
+    b.vx *= k;
+    b.vy *= k;
+  }
+}

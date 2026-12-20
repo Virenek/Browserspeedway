@@ -1,0 +1,46 @@
+# Żużel (MVP)
+
+```powershell
+npm install
+npm run dev      # http://localhost:5173
+npm test
+npm run build
+```
+
+## Sterowanie
+- **Enter** – pod taśmę; **Spacja** – rusz, gdy taśma pójdzie w górę (wcześniej to falstart), dalej silnik ciągnie sam
+- **← →** (przytrzymaj) – skręt; im dłużej, tym głębiej. Przeciwna strzałka szybko prostuje
+- **1–3** – poziom trudności (przed startem)
+- **Enter** po upadku lub mecie – od razu wyniki
+- **R** – od nowa, **Esc** – menu, **C** – kamera z trybuny, **P** – panel strojenia
+
+## Zasady
+- **Wewnętrzna linia:** oba koła za białą linią to wykluczenie. Wyjątek: wypchnięcie przez rywala albo ominięcie leżącego.
+- **Banda:** dotknięcie tylko trze i zwalnia, uderzenie chwieje motocyklem i zabiera prędkość, bardzo mocne wywraca.
+
+## HUD
+Przy kolejności: **▲** rywal jest tyle sekund przed Tobą, **▼** tyle za Tobą.
+Strzałki nad dolną krawędzią to rywale do 15 m za plecami, po tej stronie, po której jadą.
+
+## Strojenie fizyki
+Panel (klawisz **P**) zmienia wartości na żywo. „Kopiuj ustawienia” wrzuca je
+do schowka jako JSON; na stałe wpisuje się je w `src/sim/config.ts`.
+
+| Objaw | Co ruszyć |
+|---|---|
+| za wolno się składa | `pogłębianie` w górę |
+| za łatwo się przewrócić w łuku | `dalsze pogłębianie` w dół albo `próg uślizgu` w górę |
+| wynosi na bandę | `przyczepność` lub `maks. uślizg` w górę |
+| za długo się prostuje | `prostowanie` w górę |
+| za mocno hamuje w łuku | `hamowanie ślizgiem` w dół |
+
+## Układ kodu
+- `src/sim/` – symulacja 120 Hz, bez Three.js i DOM (rywale w `sim/ai/`)
+- `src/input/` – klawiatura → `{ throttle, steer }`
+- `src/render/` – Three.js, tylko czyta stan
+- `src/game/` – pętla i stany gry
+- `src/ui/` – HUD i panel
+
+## Stan
+MVP gotowe: menu, start spod taśmy, 4 okrążenia, 3 rywali i kolizje, wyniki, tor 400 m (14/20 m).
+Później: sterowanie dotykowe, pełny mecz (15 biegów, 3-2-1-0), zmienna nawierzchnia (`getGrip`).
