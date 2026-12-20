@@ -8,7 +8,7 @@ const G = 9.81;
 export function createBike(x: number, y: number, heading: number): Bike {
   return {
     x, y, vx: 0, vy: 0, heading, yawRate: 0, turn: 0,
-    throttle: 0, slip: 0, lean: 0, overSlip: 0, fallen: false, wobble: 0, shake: 0, hitFence: false, scrape: 0, pushed: 0, excluded: false,
+    throttle: 0, slip: 0, lean: 0, overSlip: 0, fallen: false, grip: 1, wobble: 0, shake: 0, hitFence: false, scrape: 0, pushed: 0, excluded: false,
     nextGate: 1, lapTimes: [], finishTime: null, distance: 0,
   };
 }
@@ -74,7 +74,7 @@ export function stepBike(b: Bike, input: Input, cfg: Config, dt: number) {
   let v = speedOf(b);
   let course = v > 0.01 ? Math.atan2(b.vy, b.vx) : b.heading;
   const slip = wrapAngle(course - b.heading);
-  const grip = cfg.tyre.mu * getGrip(b.x, b.y) * G;
+  const grip = cfg.tyre.mu * b.grip * getGrip(b.x, b.y) * G;
 
   // koło przyczepności: napęd + siła boczna nie mogą przekroczyć `grip`
   let drive =

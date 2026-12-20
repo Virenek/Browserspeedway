@@ -31,10 +31,11 @@ export function defaultConfig() {
       level: 1, // 0 łatwy, 1 średni, 2 trudny
       horizon: 1.4, // s, na ile do przodu AI przewiduje
       // interval: co ile podejmuje decyzję; mistake: szansa przegapienia decyzji
+      // grip: mnożnik przyczepności opon rywala (1 = taka sama jak gracza)
       levels: [
-        { interval: 0.075, throttle: 0.9, wide: 2.5, reaction: 0.35, laneNoise: 1.5, safeSlipDeg: 40, mistake: 0.03 },
-        { interval: 0.075, throttle: 0.95, wide: 0.5, reaction: 0.25, laneNoise: 0.8, safeSlipDeg: 42, mistake: 0.05 },
-        { interval: 0.05, throttle: 1, wide: 0, reaction: 0.17, laneNoise: 0.3, safeSlipDeg: 45, mistake: 0 },
+        { interval: 0.075, throttle: 0.95, wide: 0.5, reaction: 0.25, laneNoise: 0.8, safeSlipDeg: 42, mistake: 0.05, grip: 1 },
+        { interval: 0.05, throttle: 1, wide: 0, reaction: 0.17, laneNoise: 0.3, safeSlipDeg: 45, mistake: 0, grip: 1 },
+        { interval: 0.033, throttle: 1, wide: 0, reaction: 0.1, laneNoise: 0.2, safeSlipDeg: 48, mistake: 0, grip: 1.05 },
       ],
     },
     turn: {

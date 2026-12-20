@@ -50,6 +50,7 @@ export function createState(cfg: Config, seed: number, options: Options = {}): S
     const start = pointOnTrack(cfg, -1.4 / length, offset); // tuż przed linią
     const bike = createBike(start.x, start.y, start.heading);
     bike.distance = -1.4;
+    if (i > 0 || autopilot) bike.grip = cfg.ai.levels[cfg.ai.level]!.grip;
     state.bikes.push(bike);
     state.drivers.push(i > 0 || autopilot ? createDriver(draw, cfg) : null);
   }

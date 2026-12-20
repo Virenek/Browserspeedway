@@ -18,6 +18,8 @@ export interface Bike {
   lean: number; // dodatnie = w lewo
   overSlip: number; // czas spędzony ponad progiem uślizgu
   fallen: boolean;
+  /** mnożnik przyczepności opon; rywale na najwyższym poziomie mają lepsze */
+  grip: number;
   wobble: number; // s do końca zachwiania po kontakcie
   shake: number; // siła ostatniego zachwiania, 0..1
   hitFence: boolean; // ostatnie zachwianie było od bandy

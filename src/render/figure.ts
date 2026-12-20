@@ -15,7 +15,7 @@ export const enum Zone {
   Eyes,
 }
 
-export type Pose = 'stand' | 'sit' | 'sitFolded' | 'cheer';
+export type Pose = 'stand' | 'sit' | 'sitFolded' | 'rise' | 'cheer';
 
 const cache = new Map<string, Promise<THREE.Group>>();
 const load = (file: string) => {
@@ -130,6 +130,10 @@ function strike(body: THREE.Object3D, pose: Pose) {
       aim(body, `thigh_${s}`, `calf_${s}`, [0.14 * x, -0.04, 1]);
       aim(body, `calf_${s}`, `foot_${s}`, [0, -1, 0.1]);
       aim(body, `foot_${s}`, `ball_${s}`, [0.1 * x, -0.35, 1]);
+    } else if (pose === 'rise') {
+      // wstaje: kolana jeszcze ugięte
+      aim(body, `thigh_${s}`, `calf_${s}`, [0.1 * x, -0.72, 0.7]);
+      aim(body, `calf_${s}`, `foot_${s}`, [0, -1, -0.18]);
     } else {
       aim(body, `thigh_${s}`, `calf_${s}`, [0.07 * x, -1, 0]);
       aim(body, `calf_${s}`, `foot_${s}`, [0.02 * x, -1, -0.02]);
@@ -137,7 +141,9 @@ function strike(body: THREE.Object3D, pose: Pose) {
     const arm: [[number, number, number], [number, number, number]] =
       pose === 'cheer'
         ? [[0.55 * x, 0.8, 0.1], [0.05 * x, 1, 0.15]]
-        : pose === 'sit'
+        : pose === 'rise'
+          ? [[0.3 * x, -0.35, 0.9], [0.1 * x, 0.35, 1]]
+          : pose === 'sit'
           ? [[0.16 * x, -1, 0.2], [-0.2 * x, -0.45, 1]]
           : pose === 'sitFolded'
             ? [[0.2 * x, -1, 0.25], [-1 * x, 0.05 + 0.1 * x, 0.5]]
@@ -156,8 +162,8 @@ const skinned = (body: THREE.Object3D) => {
   return found!;
 };
 
-/** Zastygła sylwetka lekkiego modelu do instancji; miednica w (0, 0, 0), z atrybutem `zone`. */
-export async function frozenFan(pose: Pose): Promise<THREE.BufferGeometry> {
+/** Skóruje lekki model w danej pozie; zwraca wierzchołki i położenia miednicy oraz stóp. */
+async function freeze(pose: Pose) {
   const body = clone(await load('fan.glb'));
   strike(body, pose);
   const mesh = skinned(body);
@@ -166,18 +172,35 @@ export async function frozenFan(pose: Pose): Promise<THREE.BufferGeometry> {
   const pos = geometry.getAttribute('position');
   const out = new Float32Array(pos.count * 3);
   const v = new THREE.Vector3();
-  const pelvis = worldPos(body.getObjectByName('pelvis')!);
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
     mesh.applyBoneTransform(i, v);
-    v.applyMatrix4(mesh.matrixWorld).sub(pelvis);
-    v.toArray(out, i * 3);
+    v.applyMatrix4(mesh.matrixWorld).toArray(out, i * 3);
   }
   geometry.setAttribute('position', new THREE.BufferAttribute(out, 3));
   geometry.deleteAttribute('skinIndex');
   geometry.deleteAttribute('skinWeight');
   geometry.computeVertexNormals();
-  return geometry;
+  const pelvis = worldPos(body.getObjectByName('pelvis')!);
+  const feet = worldPos(body.getObjectByName('foot_l')!).add(worldPos(body.getObjectByName('foot_r')!)).multiplyScalar(0.5);
+  return { geometry, pelvis, feet };
+}
+
+/**
+ * Kibic do instancji: siedzi (miednica w (0, 0, 0)), a w atrybutach `mid*` i `up*` ma tę samą siatkę
+ * w trakcie wstawania i z rękami w górze. Stopy we wszystkich pozach stoją w tym samym miejscu.
+ */
+export async function risingFan(pose: Pose): Promise<THREE.BufferGeometry> {
+  const sit = await freeze(pose);
+  const soles = sit.feet.clone().sub(sit.pelvis);
+  sit.geometry.translate(-sit.pelvis.x, -sit.pelvis.y, -sit.pelvis.z);
+  for (const [name, next] of [['mid', 'rise'], ['up', 'cheer']] as const) {
+    const key = await freeze(next);
+    key.geometry.translate(soles.x - key.feet.x, soles.y - key.feet.y, soles.z - key.feet.z);
+    sit.geometry.setAttribute(`${name}Position`, key.geometry.getAttribute('position'));
+    sit.geometry.setAttribute(`${name}Normal`, key.geometry.getAttribute('normal'));
+  }
+  return sit.geometry;
 }
 
 export interface Outfit {

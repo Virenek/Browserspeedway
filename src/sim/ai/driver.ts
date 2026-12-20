@@ -10,6 +10,8 @@ const FIRST = 0.2; // s trwania pierwszego ruchu w planie
 const ACTIONS = [0, -1, 1];
 const GAS = [1, 0.5, 0];
 const TROUBLE = -20; // koszt planu, powyżej którego warto rozważyć mniej gazu
+const ALONGSIDE = 2.5; // m wzdłuż toru, w których rywal jedzie „obok”
+const SIDE_ROOM = 2.8; // m w bok, na tyle wolno się do niego zbliżyć
 
 export function createDriver(holder: { rng: number }, cfg: Config): Driver {
   const level = cfg.ai.levels[cfg.ai.level]!;
@@ -39,7 +41,17 @@ function targetLane(state: State, i: number, d: Driver, cfg: Config): number {
     const theirs = locate(cfg, other.x, other.y).offset;
     if (Math.abs(theirs - lane) < 2.5) lane = theirs > 4.5 ? theirs - 3 : theirs + 3.5;
   }
-  return clamp(lane, 1.5, cfg.track.straightWidth - 2.5);
+  // nie zajeżdża drogi temu, kto jedzie obok: ze startu każdy najpierw trzyma swój pas
+  const mine = locate(cfg, me.x, me.y).offset;
+  let min = 1.5;
+  let max = cfg.track.straightWidth - 2.5;
+  for (const [j, other] of state.bikes.entries()) {
+    if (j === i || isOut(other) || Math.abs(other.distance - me.distance) > ALONGSIDE) continue;
+    const theirs = locate(cfg, other.x, other.y).offset;
+    if (theirs < mine) min = Math.max(min, Math.min(mine, theirs + SIDE_ROOM));
+    else max = Math.min(max, Math.max(mine, theirs - SIDE_ROOM));
+  }
+  return clamp(lane, min, Math.max(min, max));
 }
 
 /** Koszt planu: symuluje własny motocykl tą samą fizyką, którą jedzie naprawdę. */

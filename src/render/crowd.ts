@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { State } from '../sim/types';
-import { frozenFan, type Pose } from './figure';
+import { risingFan, type Pose } from './figure';
 import { box, pick } from './parts';
 
 const SHIRTS = [0xd9d9d9, 0x2b3a67, 0xa23b3b, 0x3f6b45, 0xd0a63c, 0x222222, 0x6e7b8b, 0xc96a2a, 0x4d6fa8, 0x7a2f4a];
@@ -9,20 +9,35 @@ const HAIR = [0x1c130d, 0x4a2f1c, 0x8a6a3c, 0x111111, 0x9a9a9a, 0x6b3a20];
 const SKIN = [0xe2b08c, 0xc98f6b, 0xf0c4a4, 0xb97f5c, 0x8d5c40];
 const SEAT = 0.5; // wysokość ławki nad stopniem
 
-/** Kolor każdej strefy ubioru bierze się z atrybutów instancji, więc każdy kibic jest inny. */
+/**
+ * Kolor każdej strefy ubioru bierze się z atrybutów instancji, więc każdy kibic jest inny.
+ * `rise` (0 siedzi, 1 stoi) płynnie przeprowadza siatkę przez trzy pozy.
+ */
 function fanMaterial() {
   const material = new THREE.MeshLambertMaterial();
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float zone; attribute vec3 top, legs, hair, skin; varying vec3 vCloth;',
+        `#include <common>
+        attribute float zone, rise; attribute vec4 outfit; varying vec3 vCloth;
+        attribute vec3 midPosition, midNormal, upPosition, upNormal;
+        // kolor spakowany w jedną liczbę (0xRRGGBB), bo karta daje tylko 16 atrybutów
+        vec3 unpack(float c) {
+          vec3 srgb = vec3(floor(c / 65536.0), mod(floor(c / 256.0), 256.0), mod(c, 256.0)) / 255.0;
+          return pow(srgb, vec3(2.2));
+        }`,
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `float toMid = clamp(rise * 2.0, 0.0, 1.0), toUp = clamp(rise * 2.0 - 1.0, 0.0, 1.0);
+        vec3 objectNormal = normalize(mix(mix(normal, midNormal, toMid), upNormal, toUp));`,
       )
       .replace(
         '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vCloth = zone < 0.5 ? skin : zone < 1.5 ? top : zone < 2.5 ? legs : zone < 3.5 ? vec3(0.008)
-          : zone < 4.5 ? hair : vec3(0.015, 0.008, 0.005);`,
+        `vec3 transformed = mix(mix(position, midPosition, toMid), upPosition, toUp);
+        vCloth = zone < 0.5 ? unpack(outfit.w) : zone < 1.5 ? unpack(outfit.x) : zone < 2.5 ? unpack(outfit.y)
+          : zone < 3.5 ? vec3(0.008) : zone < 4.5 ? unpack(outfit.z) : vec3(0.015, 0.008, 0.005);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCloth;')
@@ -36,18 +51,18 @@ interface Fan {
   size: number;
   turn: number;
   phase: number;
-  outfit: THREE.Color[]; // top, legs, hair, skin
+  outfit: number[]; // top, legs, hair, skin jako 0xRRGGBB
 }
 
-/** Grupa kibiców w tej samej pozie siedzącej; ci sami ludzie mają też swoją kopię na stojąco. */
+/** Grupa kibiców w tej samej pozie siedzącej. */
 interface Block {
   fans: Fan[];
-  sit: THREE.InstancedMesh;
-  cheer: THREE.InstancedMesh;
-  up: Uint8Array;
+  mesh: THREE.InstancedMesh;
+  /** postęp wstawania każdego kibica, 0..1, liniowo w czasie */
+  level: Float32Array;
+  rise: THREE.InstancedBufferAttribute;
 }
 
-const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
 const axis = new THREE.Vector3(0, 1, 0);
 const q = new THREE.Quaternion();
 const matrix = new THREE.Matrix4();
@@ -59,25 +74,25 @@ function place(fan: Fan, lift: number) {
   return matrix.compose(position, q.setFromAxisAngle(axis, fan.turn), scale.setScalar(fan.size));
 }
 
-function instances(pose: Pose, fans: Fan[], material: THREE.Material) {
+function block(pose: Pose, fans: Fan[], material: THREE.Material): Block {
   const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), material, fans.length);
   mesh.frustumCulled = false;
   mesh.visible = false; // do czasu wczytania modelu
-  frozenFan(pose)
+  const rise = new THREE.InstancedBufferAttribute(new Float32Array(fans.length), 1);
+  rise.setUsage(THREE.DynamicDrawUsage);
+  fans.forEach((fan, n) => mesh.setMatrixAt(n, place(fan, 0)));
+  risingFan(pose)
     .then((geometry) => {
-      ['top', 'legs', 'hair', 'skin'].forEach((name, k) => {
-        const data = new Float32Array(fans.length * 3);
-        fans.forEach((fan, n) => fan.outfit[k]!.toArray(data, n * 3));
-        geometry.setAttribute(name, new THREE.InstancedBufferAttribute(data, 3));
-      });
+      const outfits = Float32Array.from(fans.flatMap((fan) => fan.outfit));
+      geometry.setAttribute('outfit', new THREE.InstancedBufferAttribute(outfits, 4));
+      geometry.setAttribute('rise', rise);
       mesh.geometry = geometry;
       mesh.visible = true;
     })
     .catch((e) => console.error('Nie udało się wczytać modelu kibica', e));
-  return mesh;
+  return { fans, mesh, level: new Float32Array(fans.length), rise };
 }
 
-/** Trybuny z publicznością, która kibicuje: mocniej po starcie i na mecie. */
 export function createCrowd() {
   const group = new THREE.Group();
   const blocks: Block[] = [];
@@ -98,23 +113,14 @@ export function createCrowd() {
           size: 0.9 + Math.random() * 0.12,
           turn: Math.PI + (Math.random() - 0.5) * 0.35, // twarzą do toru (-z)
           phase: Math.random() * Math.PI * 2,
-          outfit: [SHIRTS, TROUSERS, HAIR, SKIN].map((list) => new THREE.Color(pick(list))),
+          outfit: [SHIRTS, TROUSERS, HAIR, SKIN].map((list) => pick(list)),
         });
       }
     }
     seated.forEach((list, k) => {
-      const block: Block = {
-        fans: list,
-        sit: instances(poses[k]!, list, material),
-        cheer: instances('cheer', list, material),
-        up: new Uint8Array(list.length),
-      };
-      list.forEach((fan, n) => {
-        block.sit.setMatrixAt(n, place(fan, 0));
-        block.cheer.setMatrixAt(n, hidden);
-      });
-      stand.add(block.sit, block.cheer);
-      blocks.push(block);
+      const group = block(poses[k]!, list, material);
+      stand.add(group.mesh);
+      blocks.push(group);
     });
   }
 
@@ -159,20 +165,24 @@ export function createCrowd() {
         state.phase === 'finished' ||
         (state.phase === 'racing' && (state.time - state.tapeUpAt < 5 || state.bikes.some((b) => b.lapTimes.length >= 3)));
       mood += ((excited ? 1 : 0.15) - mood) * Math.min(1, dt * 2);
-      for (const block of blocks) {
+      for (const { fans, mesh, level, rise } of blocks) {
         let changed = false;
-        block.fans.forEach((fan, n) => {
+        fans.forEach((fan, n) => {
           // podrywa się tylko ta część kibiców, którą akurat poniosło
-          const wave = Math.sin(time * (1.3 + (fan.phase % 1)) + fan.phase) - 1.15 + mood;
-          const up = wave > 0 ? 1 : 0;
-          if (!up && !block.up[n]) return;
+          const wanted = Math.sin(time * (0.5 + (fan.phase % 1) * 0.4) + fan.phase) - 1.15 + mood > 0;
+          const was = level[n]!;
+          if (!wanted && was === 0) return;
           changed = true;
-          block.up[n] = up;
-          const hop = up * Math.abs(Math.sin(time * 9 + fan.phase)) * 0.09;
-          block.sit.setMatrixAt(n, up ? hidden : place(fan, 0));
-          block.cheer.setMatrixAt(n, up ? place(fan, 0.3 + hop) : hidden);
+          // każdy wstaje we własnym tempie, siada wolniej, niż wstaje
+          const pace = 0.85 + (fan.phase % 0.5);
+          const now = wanted ? Math.min(1, was + (dt / 0.9) * pace) : Math.max(0, was - (dt / 1.3) * pace);
+          level[n] = now;
+          const eased = now * now * (3 - 2 * now);
+          rise.array[n] = eased;
+          // na stojąco lekkie bujanie na palcach
+          mesh.setMatrixAt(n, place(fan, Math.max(0, eased * 4 - 3) * (1 - Math.cos(time * 5 + fan.phase)) * 0.015));
         });
-        if (changed) block.sit.instanceMatrix.needsUpdate = block.cheer.instanceMatrix.needsUpdate = true;
+        if (changed) rise.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
       }
     },
   };
