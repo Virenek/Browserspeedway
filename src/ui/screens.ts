@@ -45,6 +45,14 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
       menu.help = !menu.help;
       drawMenu();
     } else if (data.sound !== undefined) sound.toggle();
+    else if (data.abandon !== undefined) {
+      // drugie kliknięcie potwierdza
+      if (data.sure !== undefined) onCommand('abandon');
+      else {
+        data.sure = '';
+        button!.textContent = 'Na pewno? Kliknij jeszcze raz';
+      }
+    }
   });
   addEventListener('keydown', (e) => {
     if (inMenu && !menu.help && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
@@ -60,13 +68,23 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
   });
 
   return {
+    /** Gotowy ekran (turniej). */
+    page(html: string) {
+      inMenu = false;
+      show(html);
+    },
     hide() {
       inMenu = false;
       root.style.display = 'none';
     },
     canStart: () => !menu.help && canStart(menu),
     /** Co wybrano w menu: liczba graczy i poziom rywali tego trybu. */
-    selection: () => ({ players: menu.mode === 1 ? 2 : 1, level: menu.levels[menu.mode] ?? level }),
+    selection: () => ({
+      players: menu.mode === 1 ? 2 : 1,
+      level: menu.levels[menu.mode] ?? level,
+      track: menu.track,
+      tournament: menu.format === 1,
+    }),
     setTrack(next: number) {
       menu.track = next;
       if (inMenu) drawMenu();
@@ -88,7 +106,7 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
           const time = b.finishTime !== null ? `${b.finishTime.toFixed(2)} s` : b.excluded ? 'wykluczony' : b.fallen ? 'upadek' : 'nie ukończył';
           const best = b.lapTimes.length ? `${Math.min(...b.lapTimes).toFixed(2)} s` : '–';
           const who = i >= players ? '' : players === 1 ? ' (Ty)' : i === 0 ? ' (lewy)' : ' (prawy)';
-          return `<tr class="${i < players ? 'me' : ''}"><td>${place + 1}</td><td>${dot(i)}${RIDERS[i]!.name}${who}</td><td>${time}</td><td>${best}</td></tr>`;
+          return `<tr class="${i < players ? 'me' : ''}"><td>${place + 1}</td><td>${dot(RIDERS[i]!.color)}${RIDERS[i]!.name}${who}</td><td>${time}</td><td>${best}</td></tr>`;
         })
         .join('');
       show(`<div class="card">

@@ -35,6 +35,15 @@ export interface Bike {
 }
 
 /** Charakter i pamięć przeciwnika; część stanu, więc bieg jest odtwarzalny. */
+/** Stałe cechy zawodnika; bez nich charakter jest losowany na bieg. */
+export interface Traits {
+  lane: number;
+  aggression: number;
+  startSkill: number;
+  /** mnożnik przyczepności */
+  speed: number;
+}
+
 export interface Driver {
   lane: number; // ulubiony tor jazdy: metry od krawężnika
   aggression: number; // 0..1

@@ -9,9 +9,10 @@ export const MODES = [
   { title: 'Dołącz kodem', desc: 'Wpisz kod pokoju i stań pod taśmą.', ready: false, levels: false },
 ];
 
+/** `modes`: w których trybach format już działa. */
 export const FORMATS = [
-  { label: 'Jeden bieg', ready: true },
-  { label: 'Pełne zawody', ready: false },
+  { label: 'Jeden bieg', modes: [0, 1] },
+  { label: 'Pełne zawody', modes: [0] },
 ];
 
 export interface Selection {
@@ -19,7 +20,7 @@ export interface Selection {
   format: number;
 }
 
-export const canStart = (s: Selection) => MODES[s.mode]!.ready && FORMATS[s.format]!.ready;
+export const canStart = (s: Selection) => MODES[s.mode]!.ready && FORMATS[s.format]!.modes.includes(s.mode);
 
 export interface MenuView extends Selection {
   /** Poziom rywali osobno dla każdego trybu z botami. */
@@ -68,7 +69,7 @@ export function menuHtml(v: MenuView) {
 
   const formats = FORMATS.map(
     (f, i) =>
-      `<button data-format="${i}" aria-pressed="${i === v.format}">${f.label}${f.ready ? '' : '<em>Wkrótce</em>'}</button>`,
+      `<button data-format="${i}" aria-pressed="${i === v.format}">${f.label}${f.modes.includes(v.mode) ? '' : '<em>Wkrótce</em>'}</button>`,
   ).join('');
 
   const tracks = TRACKS.map(

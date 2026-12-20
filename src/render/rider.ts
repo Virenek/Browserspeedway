@@ -53,11 +53,12 @@ function dress(mesh: THREE.SkinnedMesh, helmet: THREE.Color, suit: Suit) {
 
   const material = new THREE.MeshLambertMaterial();
   const atlas = suitAtlas({ color: `#${helmet.getHexString()}`, suit });
+  const vest = new THREE.Color(suit.main);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       mainColor: { value: new THREE.Color(suit.main) },
       accentColor: { value: new THREE.Color(suit.accent) },
-      vestColor: { value: helmet },
+      vestColor: { value: vest },
       pattern: { value: PATTERNS.indexOf(suit.pattern) },
       atlas: { value: atlas },
     });
@@ -96,7 +97,7 @@ function dress(mesh: THREE.SkinnedMesh, helmet: THREE.Color, suit: Suit) {
         if (leg && vBack < 0.1 && abs(y - 0.52) < 0.065) cloth = abs(y - 0.52) > 0.048 ? accentColor : vec3(0.015);
         if (leg && vBack < -0.35) cloth = print(cloth, vec2(0.0, 0.0), vec2((ax - 0.11) / 0.085 + 0.5, (y - 0.57) / 0.34));
         if (arm && ax > 0.25 && ax < 0.37) cloth = print(cloth, vec2(1.0, 0.0), vec2((ax - 0.25) / 0.12, (y - 1.40) / 0.12));
-        // plastron w kolorze pola, z numerem i sponsorami
+        // plastron w barwach zawodnika, z numerem i sponsorami
         if (torso && y > 1.04 && y < 1.49 && ax < 0.185) {
           cloth = ax > 0.165 || y < 1.075 ? vec3(0.015) : vestColor;
           if (vBack > 0.2) cloth = print(cloth, vec2(0.0, 1.0), vec2(0.5 - x / 0.29, (y - 1.13) / 0.29));

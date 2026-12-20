@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Config } from '../sim/config';
 import { rad, wrapAngle } from '../sim/math';
 import type { Bike, State } from '../sim/types';
-import { RIDERS } from '../ui/riders';
+import { RIDERS, type Look } from '../ui/riders';
 import { createBikeModel, type BikeModel } from './bikeModel';
 import { createDust } from './dust';
 import { standCamera } from './stadiums';
@@ -36,6 +36,9 @@ export function createView(cfg: Config) {
   scene.add(track.group);
   const dust = createDust();
   scene.add(dust.points);
+  // obsada biegu; raz zbudowany motocykl zostaje na kolejne biegi
+  let cast = RIDERS;
+  const built = new Map<string, BikeModel>();
   const models: BikeModel[] = [];
 
   // po jednej kamerze na gracza
@@ -48,6 +51,11 @@ export function createView(cfg: Config) {
 
   return {
     fromStand: () => stand,
+    setCast(next: Look[]) {
+      cast = next;
+      models.length = 0;
+      for (const m of built.values()) m.root.visible = false;
+    },
     /** Dla dźwięku: gdzie stoją kamery i w którą stronę patrzą. */
     listeners(players: number) {
       return views.slice(0, players).map(({ camera }) => {
@@ -106,8 +114,15 @@ export function createView(cfg: Config) {
   };
 
   function addModel(i: number) {
-    const m = createBikeModel({ ...RIDERS[i % RIDERS.length]!, env });
-    scene.add(m.root);
+    const look = cast[i % cast.length]!;
+    const key = `${look.name} ${look.color}`;
+    let m = built.get(key);
+    if (!m) {
+      m = createBikeModel({ ...look, env });
+      built.set(key, m);
+      scene.add(m.root);
+    }
+    m.root.visible = true;
     return m;
   }
 

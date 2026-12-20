@@ -9,7 +9,14 @@ npm run build
 
 ## Menu
 Cztery pola startowe to tryby: **Single player** i **Split screen** (gotowe), **Utwórz pokój**
-i **Dołącz kodem** (wkrótce). Pod pierwszym polem jest format: jeden bieg albo pełne zawody (wkrótce).
+i **Dołącz kodem** (wkrótce). Pod pierwszym polem jest format: jeden bieg albo pełne zawody.
+
+## Turniej indywidualny
+Na razie w single playerze. 16 zawodników, 20 biegów, punkty 3-2-1-0; każdy jedzie 5 razy
+i z każdym spotyka się raz. Potem baraż miejsc 3–6 i finał (1–2 oraz dwaj z barażu).
+Tor i poziom wybiera się przed turniejem. Biegi bez gracza liczy w tle ta sama symulacja.
+Pierwszy falstart powtarza start, drugi w tym samym biegu wyklucza; biegu nie da się powtórzyć
+klawiszem R. Turniej zapisuje się w przeglądarce po każdym biegu.
 
 ## Tory
 W menu przyciskami albo **↑ ↓**: stadion klasyczny (400 m), Toruń, Rybnik, Leszno i Wrocław.
@@ -56,6 +63,7 @@ do schowka jako JSON; na stałe wpisuje się je w `src/sim/config.ts`.
 
 ## Układ kodu
 - `src/sim/` – symulacja 120 Hz, bez Three.js i DOM (rywale w `sim/ai/`)
+- `src/competition/` – zawodnicy, program biegów, punkty, zapis i worker liczący biegi botów
 - `src/input/` – klawiatura → `{ throttle, steer }`
 - `src/render/` – Three.js, tylko czyta stan
 - `src/game/` – pętla i stany gry

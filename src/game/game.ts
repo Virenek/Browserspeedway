@@ -1,4 +1,17 @@
 import { createAudio } from '../audio/audio';
+import type { Job } from '../competition/bots.worker';
+import { heatResult, setupHeat, type Setup } from '../competition/heat';
+import { clearTournament, loadTournament, saveTournament } from '../competition/storage';
+import {
+  createTournament,
+  heatAt,
+  nextHeat,
+  playerRides,
+  record,
+  type Heat,
+  type Result,
+  type Tournament,
+} from '../competition/tournament';
 import { createKeyboard, type Command } from '../input/keyboard';
 import { isOut } from '../sim/bike';
 import { createView } from '../render/scene';
@@ -8,13 +21,19 @@ import { selectTrack } from '../sim/tracks';
 import type { State } from '../sim/types';
 import { createHud } from '../ui/hud';
 import { createPanel } from '../ui/panel';
+import { RIDERS } from '../ui/riders';
 import { createScreens } from '../ui/screens';
+import { computingHtml, heatHtml, tournamentHtml } from '../ui/tournament';
 
 const FALSE_START_PAUSE = 2.5; // s
 const RESULTS_DELAY = 1.5; // s od końca biegu do tabeli
+const WARNING = 'Powtórka startu\nNastępny falstart to wykluczenie';
 
-/** Procedura startowa i bieg to fazy symulacji wewnątrz stanu 'heat'. */
-type Mode = 'menu' | 'heat' | 'results';
+/**
+ * Procedura startowa i bieg to fazy symulacji wewnątrz stanu 'heat'.
+ * 'computing' i 'table' są tylko w turnieju: biegi bez gracza i ekran między biegami.
+ */
+type Mode = 'menu' | 'heat' | 'results' | 'computing' | 'table';
 
 /** Pętla ze stałym krokiem: symulacja 120 Hz, rysowanie tak często, jak pozwala ekran. */
 export function startGame() {
@@ -31,9 +50,17 @@ export function startGame() {
   let lineup = seed; // pola startowe i rywale: zmieniają się dopiero w nowym biegu
   let waited = 0; // czas w fazie, po której gra sama przechodzi dalej
 
+  let tour: Tournament | null = null;
+  /** bieg turniejowy, który stoi pod taśmą albo trwa */
+  let current: { heat: Heat; setup: Setup } | null = null;
+  let worker: Worker | null = null; // liczy bieg bez gracza
+
   const restart = () => {
     seed = (seed + 1) | 0;
-    state = createState(cfg, seed, { lineup, players });
+    if (tour && current) {
+      current.setup = setupHeat(tour, current.heat, cfg);
+      state = current.setup.state;
+    } else state = createState(cfg, seed, { lineup, players });
     prev = structuredClone(state);
     waited = 0;
     controls.reset();
@@ -45,8 +72,99 @@ export function startGame() {
     hud.visible(next === 'heat');
     hud.split(players);
     if (next === 'menu') screens.menu();
-    else if (next === 'results') screens.results(state, players);
-    else screens.hide();
+    else if (next === 'results') showResults();
+    else if (next === 'heat') screens.hide();
+  };
+
+  const showResults = () => {
+    if (!tour || !current) return screens.results(state, players);
+    showHeat(heatResult(current.setup, current.heat));
+  };
+
+  /** Zapisuje wynik biegu i go pokazuje. */
+  const showHeat = (result: Result) => {
+    record(tour!, result);
+    saveTournament(tour!);
+    screens.page(heatHtml(current!.heat.title, result));
+  };
+
+  const stopWorker = () => {
+    worker?.terminate();
+    worker = null;
+  };
+
+  const simulate = (heat: Heat, without: boolean, done: (result: Result) => void) => {
+    stopWorker();
+    worker = new Worker(new URL('../competition/bots.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<Result>) => {
+      stopWorker();
+      done(data);
+    };
+    worker.postMessage({ tournament: tour!, heat, cfg, without } satisfies Job);
+  };
+
+  const setTrack = (track: number) => {
+    selectTrack(cfg, track);
+    view.rebuildTrack();
+    screens.setTrack(track);
+  };
+
+  /** Stawia pod taśmą obsadę biegu turniejowego. */
+  const lineUp = (heat: Heat) => {
+    current = { heat, setup: setupHeat(tour!, heat, cfg) };
+    view.setCast(current.setup.cast);
+    hud.cast(current.setup.cast, WARNING);
+    restart();
+  };
+
+  const leaveTournament = () => {
+    stopWorker();
+    tour = current = null;
+    view.setCast(RIDERS);
+    hud.cast(RIDERS);
+  };
+
+  /** Rozgrywa biegi bez gracza, po jednym, i pokazuje tabelę. */
+  const openTable = () => {
+    const t = tour!;
+    const heat = nextHeat(t);
+    if (heat && !playerRides(heat)) {
+      enter('computing');
+      screens.page(computingHtml(heat));
+      return simulate(heat, false, (result) => {
+        record(t, result);
+        saveTournament(t);
+        openTable();
+      });
+    }
+    // wyjście z gry tuż po drugim falstarcie nie cofa wykluczenia
+    if (heat && t.falseStarts > 1) {
+      lineUp(heat);
+      return excludePlayer();
+    }
+    // po finale w tle zostaje jego obsada
+    lineUp(heat ?? heatAt(t, t.results.length - 1)!);
+    enter('table');
+    screens.page(tournamentHtml(t));
+  };
+
+  const openTournament = (level: number, track: number) => {
+    tour = loadTournament() ?? createTournament(seed, level, track);
+    saveTournament(tour);
+    cfg.ai.level = tour.level;
+    setTrack(tour.track);
+    openTable();
+  };
+
+  /** Drugi falstart w biegu: gracz wykluczony, rywale jadą bez niego. */
+  const excludePlayer = () => {
+    const { heat } = current!;
+    enter('computing');
+    screens.page(computingHtml(heat));
+    simulate(heat, true, (result) => {
+      mode = 'results';
+      showHeat(result);
+    });
   };
 
   /** Po upadku lub mecie nie trzeba oglądać reszty: dolicz bieg od razu. */
@@ -60,24 +178,30 @@ export function startGame() {
     if (c === 'camera') return view.toggleCamera();
     if (typeof c === 'object' && 'track' in c) {
       if (mode !== 'menu') return;
-      selectTrack(cfg, c.track);
-      view.rebuildTrack();
-      screens.setTrack(c.track);
+      setTrack(c.track);
       return restart();
     }
     if (typeof c === 'object') {
-      if (mode === 'heat') return; // poziom wybiera się przed biegiem
+      if (mode === 'heat' || tour) return; // poziom wybiera się przed biegiem i turniejem
       screens.setLevel(c.level);
       if (mode === 'menu') return;
       restart();
       return enter('menu');
     }
+    if (c === 'abandon') {
+      if (!tour) return;
+      clearTournament();
+      leaveTournament();
+      restart();
+      return enter('menu');
+    }
     if (c === 'menu') {
+      leaveTournament();
       restart();
       return enter('menu');
     }
     if (c === 'reset') {
-      if (mode === 'menu') return;
+      if (mode === 'menu' || tour) return; // w turnieju biegu się nie powtarza
       restart();
       return enter('heat');
     }
@@ -86,10 +210,17 @@ export function startGame() {
       const chosen = screens.selection();
       players = chosen.players;
       cfg.ai.level = chosen.level;
+      if (chosen.tournament) return openTournament(chosen.level, chosen.track);
       restart(); // to samo ziarno obsady, więc pola zostają te, które już widać
       return enter('heat');
     }
+    if (mode === 'computing') return;
+    if (mode === 'table') {
+      if (nextHeat(tour!)) enter('heat');
+      return;
+    }
     if (mode === 'results') {
+      if (tour) return openTable();
       lineup = (lineup + 1) | 0;
       restart();
       return enter('heat');
@@ -112,14 +243,23 @@ export function startGame() {
     pending += dt;
     while (pending >= DT) {
       pending -= DT;
-      if (mode === 'menu') {
-        controls.reset(); // spacja w menu nie może dać falstartu
+      if (mode === 'menu' || mode === 'table' || mode === 'computing') {
+        controls.reset(); // spacja poza biegiem nie może dać falstartu
         continue;
       }
       prev = structuredClone(state);
+      const before = state.phase;
       step(state, controls.forPlayers(players).map((c) => c.sample()), cfg);
-      if (state.phase === 'falseStart' && (waited += DT) > FALSE_START_PAUSE) restart();
-      else if (mode === 'heat' && state.phase === 'finished' && (waited += DT) > RESULTS_DELAY) enter('results');
+      // falstart liczy się od razu, więc Esc go nie kasuje
+      if (tour && state.phase === 'falseStart' && before !== 'falseStart') {
+        tour.falseStarts += 1;
+        saveTournament(tour);
+        hud.cast(current!.setup.cast, tour.falseStarts > 1 ? 'Wykluczenie' : WARNING);
+      }
+      if (state.phase === 'falseStart' && (waited += DT) > FALSE_START_PAUSE) {
+        if (tour && tour.falseStarts > 1) excludePlayer();
+        else restart();
+      } else if (mode === 'heat' && state.phase === 'finished' && (waited += DT) > RESULTS_DELAY) enter('results');
     }
     const views = mode === 'menu' ? 1 : players;
     view.draw(prev, state, pending / DT, dt, views);

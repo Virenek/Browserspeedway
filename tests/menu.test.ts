@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { canStart, menuHtml } from '../src/ui/menu';
 
 describe('menu główne', () => {
-  it('wystartować można jeden bieg w single playerze i split screenie', () => {
+  it('jeden bieg działa w obu trybach, pełne zawody na razie w single playerze', () => {
     expect(canStart({ mode: 0, format: 0 })).toBe(true);
     expect(canStart({ mode: 1, format: 0 })).toBe(true);
-    expect(canStart({ mode: 0, format: 1 })).toBe(false);
+    expect(canStart({ mode: 0, format: 1 })).toBe(true);
+    expect(canStart({ mode: 1, format: 1 })).toBe(false);
     for (const mode of [2, 3]) expect(canStart({ mode, format: 0 })).toBe(false);
   });
 

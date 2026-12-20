@@ -3,7 +3,7 @@ import type { Config } from '../config';
 import { clamp, rad, wrapAngle } from '../math';
 import { nextRandom } from '../rng';
 import { locate, trackHeading, trackLength, trackProgress } from '../track';
-import type { Bike, Driver, Input, State } from '../types';
+import type { Bike, Driver, Input, State, Traits } from '../types';
 
 const PLAN_DT = 1 / 40;
 const FIRST = 0.2; // s trwania pierwszego ruchu w planie
@@ -13,11 +13,10 @@ const TROUBLE = -20; // koszt planu, powyżej którego warto rozważyć mniej ga
 const ALONGSIDE = 2.5; // m wzdłuż toru, w których rywal jedzie „obok”
 const SIDE_ROOM = 2.8; // m w bok, na tyle wolno się do niego zbliżyć
 
-export function createDriver(holder: { rng: number }, cfg: Config): Driver {
+export function createDriver(holder: { rng: number }, cfg: Config, traits?: Traits): Driver {
   const level = cfg.ai.levels[cfg.ai.level]!;
-  const lane = 2 + nextRandom(holder) * 5;
-  const aggression = nextRandom(holder);
-  const startSkill = nextRandom(holder);
+  const drawn = { lane: 2 + nextRandom(holder) * 5, aggression: nextRandom(holder), startSkill: nextRandom(holder) };
+  const { lane, aggression, startSkill } = traits ?? drawn;
   return {
     lane,
     aggression,

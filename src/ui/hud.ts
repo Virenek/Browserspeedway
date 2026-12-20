@@ -5,7 +5,7 @@ import { rad } from '../sim/math';
 import { raceTime, standings } from '../sim/sim';
 import type { State } from '../sim/types';
 import { chasers, createGaps } from './gaps';
-import { dot, RIDERS } from './riders';
+import { dot, RIDERS, type Look } from './riders';
 
 const PANE = `<div class="box stats"></div><ol class="box order"></ol><div class="box speed"></div>
 <div class="msg"></div><div class="radar"></div><div class="gauge"><i></i></div>`;
@@ -14,8 +14,13 @@ const PANE = `<div class="box stats"></div><ol class="box order"></ol><div class
 export function createHud() {
   const root = document.getElementById('hud')!;
   let panes: ReturnType<typeof createPane>[] = [];
+  /** kto siedzi na którym motocyklu i co grozi po falstarcie */
+  const heat: Heat = { cast: RIDERS, falseStart: REPEAT };
 
   return {
+    cast(cast: Look[], falseStart = REPEAT) {
+      Object.assign(heat, { cast, falseStart });
+    },
     visible(on: boolean) {
       root.style.display = on ? 'block' : 'none';
     },
@@ -23,7 +28,7 @@ export function createHud() {
       if (panes.length === players) return;
       root.replaceChildren();
       root.classList.toggle('split', players > 1);
-      panes = Array.from({ length: players }, (_, me) => createPane(root, me, players));
+      panes = Array.from({ length: players }, (_, me) => createPane(root, me, players, heat));
     },
     update(state: State, cfg: Config, behind: boolean) {
       for (const pane of panes) pane.update(state, cfg, behind);
@@ -31,8 +36,15 @@ export function createHud() {
   };
 }
 
+const REPEAT = 'Powtórka startu';
+
+interface Heat {
+  cast: Look[];
+  falseStart: string;
+}
+
 /** HUD zawodnika `me`. */
-function createPane(parent: HTMLElement, me: number, players: number) {
+function createPane(parent: HTMLElement, me: number, players: number, heat: Heat) {
   const root = document.createElement('div');
   root.className = 'pane';
   root.innerHTML = PANE;
@@ -50,9 +62,8 @@ function createPane(parent: HTMLElement, me: number, players: number) {
   const left = players > 1 && me === 0;
   const startKey = left ? 'W' : 'Spacja';
   // strzałka na zawodnika, w jego kolorze
-  const arrows = RIDERS.map((rider) => {
+  const arrows = RIDERS.map(() => {
     const el = document.createElement('div');
-    el.style.color = rider.color;
     radar.append(el);
     return el;
   });
@@ -72,8 +83,8 @@ function createPane(parent: HTMLElement, me: number, players: number) {
     const allDone = state.bikes.slice(0, players).every((o) => isOut(o) || o.finishTime !== null);
     const skip = allDone ? '\nEnter: wyniki · R: od nowa' : '';
     if (state.phase === 'falseStart') {
-      const who = players > 1 ? `\n${state.offender === me ? 'Twój' : RIDERS[state.offender!]!.name}` : '';
-      return `Falstart! Powtórka startu${who}`;
+      const who = players > 1 ? `\n${state.offender === me ? 'Twój' : heat.cast[state.offender!]!.name}` : '';
+      return `Falstart! ${heat.falseStart}${who}`;
     }
     if (state.phase === 'finished') return b.finishTime !== null ? 'Meta!' : 'Koniec biegu';
     if (b.finishTime !== null) return `Meta!${skip || ' Czekamy na resztę'}`;
@@ -96,6 +107,7 @@ function createPane(parent: HTMLElement, me: number, players: number) {
         const c = near.find((n) => n.rider === i);
         el.style.display = c ? 'block' : 'none';
         if (!c) return;
+        el.style.color = heat.cast[i]!.color;
         const closeness = 1 - c.distance / 15;
         el.style.left = `${50 - Math.max(-1, Math.min(1, c.side / 5)) * 30}%`;
         el.style.transform = `translateX(-50%) scale(${0.7 + closeness * 0.8})`;
@@ -112,7 +124,7 @@ function createPane(parent: HTMLElement, me: number, players: number) {
         `<span>${(b.finishTime ?? raceTime(state)).toFixed(1)} s</span>` +
         (last ? `<span>ostatnie ${last.toFixed(2)} s</span>` : '');
       const html = places
-        .map((i) => `<li>${dot(i)}${RIDERS[i]!.name}${i === me ? ' (Ty)' : ''}<em>${gapText(state, i)}</em></li>`)
+        .map((i) => `<li>${dot(heat.cast[i]!.color)}${heat.cast[i]!.name}${i === me ? ' (Ty)' : ''}<em>${gapText(state, i)}</em></li>`)
         .join('');
       if (html !== shownOrder) order.innerHTML = shownOrder = html;
       speed.innerHTML = `${(speedOf(b) * 3.6).toFixed(0)}<small> km/h</small>`;

@@ -1,6 +1,6 @@
 export type Pattern = 'sleeves' | 'halves' | 'chevron' | 'stripes';
 
-/** Kewlar należy do zawodnika; kolor kasku i plastronu to pole w biegu (`color`). */
+/** Kewlar i motocykl należą do zawodnika; pole w biegu (`color`) widać tylko na kasku. */
 export interface Suit {
   main: string;
   accent: string;
@@ -8,7 +8,13 @@ export interface Suit {
   number: number;
 }
 
-export const RIDERS: { name: string; color: string; suit: Suit }[] = [
+export interface Look {
+  name: string;
+  color: string;
+  suit: Suit;
+}
+
+export const RIDERS: Look[] = [
   { name: 'Czerwony', color: '#d62828', suit: { main: '#1b2a5c', accent: '#e8e8e8', pattern: 'chevron', number: 7 } },
   { name: 'Niebieski', color: '#1d5fd1', suit: { main: '#17181c', accent: '#f07800', pattern: 'sleeves', number: 12 } },
   { name: 'Biały', color: '#f5f5f5', suit: { main: '#0f6b4f', accent: '#f2f2f2', pattern: 'halves', number: 3 } },
@@ -17,4 +23,4 @@ export const RIDERS: { name: string; color: string; suit: Suit }[] = [
 
 export const LEVELS = ['Łatwy', 'Średni', 'Trudny'];
 
-export const dot = (i: number) => `<i class="dot" style="background:${RIDERS[i]!.color}"></i>`;
+export const dot = (color: string) => `<i class="dot" style="background:${color}"></i>`;

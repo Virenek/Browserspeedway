@@ -6,7 +6,7 @@ import { updateLaps } from './laps';
 import { nextRandom } from './rng';
 import { checkLine } from './rules';
 import { pointOnTrack, trackLength, trackProgress } from './track';
-import type { Input, State } from './types';
+import type { Input, State, Traits } from './types';
 
 export const DT = 1 / 120;
 export const FIELDS = 4;
@@ -19,11 +19,14 @@ export interface Options {
   autopilot?: boolean;
   /** ziarno pól startowych i charakterów rywali; ta sama obsada = te same miejsca */
   lineup?: number;
+  /** obsada z programu zawodów: pole i cechy każdego motocykla (zastępuje `opponents` i losowanie) */
+  riders?: { field: number; traits?: Traits }[];
 }
 
 /** Zawodnicy w polach startowych; taśma jeszcze opuszczona. Gracze to pierwsi zawodnicy. */
 export function createState(cfg: Config, seed: number, options: Options = {}): State {
-  const { opponents = FIELDS - 1, players = 1, autopilot = false, lineup = seed } = options;
+  const { players = 1, autopilot = false, lineup = seed, riders } = options;
+  const opponents = riders ? riders.length - 1 : (options.opponents ?? FIELDS - 1);
   const draw = { rng: lineup | 0 };
   const state: State = {
     time: 0,
@@ -48,14 +51,15 @@ export function createState(cfg: Config, seed: number, options: Options = {}): S
   }
   const length = trackLength(cfg);
   for (let i = 0; i <= opponents; i++) {
-    const offset = (cfg.track.straightWidth / FIELDS) * (fields[i]! + 0.5);
+    const offset = (cfg.track.straightWidth / FIELDS) * ((riders?.[i]!.field ?? fields[i]!) + 0.5);
     const start = pointOnTrack(cfg, -1.4 / length, offset); // tuż przed linią
     const bike = createBike(start.x, start.y, start.heading);
     bike.distance = -1.4;
     const bot = i >= players || autopilot;
-    if (bot) bike.grip = cfg.ai.levels[cfg.ai.level]!.grip;
+    const traits = riders?.[i]!.traits;
+    if (bot) bike.grip = cfg.ai.levels[cfg.ai.level]!.grip * (traits?.speed ?? 1);
     state.bikes.push(bike);
-    state.drivers.push(bot ? createDriver(draw, cfg) : null);
+    state.drivers.push(bot ? createDriver(draw, cfg, traits) : null);
   }
   return state;
 }

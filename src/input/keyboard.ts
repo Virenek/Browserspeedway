@@ -6,7 +6,7 @@ export interface Controls {
   reset(): void;
 }
 
-export type Command = 'go' | 'reset' | 'camera' | 'menu' | { level: number } | { track: number };
+export type Command = 'go' | 'reset' | 'camera' | 'menu' | 'abandon' | { level: number } | { track: number };
 
 /** Lewy zestaw: A D i W; prawy: strzałki i spacja. */
 const PADS = [

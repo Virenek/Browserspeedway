@@ -3,7 +3,7 @@ import type { Suit } from '../ui/riders';
 
 /** Malowanie motocykla, osłony i nadruki. Wszyscy sponsorzy są zmyśleni. */
 export interface Look {
-  color: string; // kolor pola w biegu
+  color: string; // kolor pola w biegu, widoczny tylko na kasku
   suit: Suit;
   env?: THREE.Texture; // otoczenie do odbić na chromie i lakierze
 }
@@ -41,8 +41,8 @@ function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, si
  * Nadruki kewlaru w jednej teksturze 2×2: numer na plecach, przód plastronu,
  * pionowy napis na udzie, naszywka na ramieniu.
  */
-export function suitAtlas({ color, suit }: Look) {
-  const ink = inkOn(color);
+export function suitAtlas({ suit }: Look) {
+  const ink = inkOn(suit.main);
   return canvas(512, 512, (ctx) => {
     text(ctx, String(suit.number), 128, 132, 170, 220, ink);
     text(ctx, sponsor(suit), 128, 232, 40, 240, ink);
@@ -61,8 +61,8 @@ export function suitAtlas({ color, suit }: Look) {
 }
 
 /** Barwy zawodnika na częściach modelu; nazwy materiałów pochodzą z scripts/bike.py. */
-export function paintBike(model: THREE.Object3D, { color, env }: Look) {
-  const paints: Record<string, string> = { tank: color };
+export function paintBike(model: THREE.Object3D, { suit, env }: Look) {
+  const paints: Record<string, string> = { tank: suit.main };
   const painted = new Map<THREE.Material, THREE.MeshStandardMaterial>();
   model.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -115,13 +115,13 @@ export function sidePanels({ suit }: Look) {
 }
 
 /** Tablica na kierownicy; środek w (0, 0, 0), przodem w stronę +x. */
-export function frontPlate({ color, suit }: Look) {
+export function frontPlate({ suit }: Look) {
   const map = canvas(256, 224, (ctx) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, 256, 224);
-    text(ctx, sponsor(suit, 1), 128, 34, 38, 230, inkOn(color));
-    text(ctx, String(suit.number), 128, 130, 140, 200, inkOn(color));
     ctx.fillStyle = suit.main;
+    ctx.fillRect(0, 0, 256, 224);
+    text(ctx, sponsor(suit, 1), 128, 34, 38, 230, inkOn(suit.main));
+    text(ctx, String(suit.number), 128, 130, 140, 200, inkOn(suit.main));
+    ctx.fillStyle = suit.accent;
     ctx.fillRect(0, 204, 256, 20);
   });
   const outline: [number, number][] = [[-0.17, 0.11], [-0.13, 0.13], [0.13, 0.13], [0.17, 0.11], [0.11, -0.11], [-0.11, -0.11]];
