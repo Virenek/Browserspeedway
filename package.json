@@ -9,6 +9,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "sounds": "node scripts/prepare-audio.mjs",
+    "models:bike": "blender -b --factory-startup --python scripts/bike.py",
     "models:rider": "node scripts/prepare-rider.mjs",
     "models:fan": "node scripts/prepare-fan.mjs"
   },

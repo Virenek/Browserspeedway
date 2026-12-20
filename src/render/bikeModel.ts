@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { frontPlate, paintBikePart, sidePanels, type Look } from './livery';
+import { frontPlate, paintBike, sidePanels, type Look } from './livery';
 import { createRider } from './rider';
 
 export interface BikeModel {
@@ -13,6 +13,7 @@ export interface BikeModel {
   pose(turn: number): void;
 }
 
+/** Własny model ze scripts/bike.py, części: body, rearWheel, front (w nim frontWheel). */
 let source: Promise<THREE.Group> | undefined;
 const loadBike = () =>
   (source ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/bike.glb`).then((gltf) => gltf.scene));
@@ -46,12 +47,7 @@ export function createBikeModel(look: Look): BikeModel {
       const parts = source.clone(); // geometria jest wspólna, materiały maluje się osobno
       const part = (name: string) => parts.getObjectByName(name)!;
       const frontPart = part('front');
-      // położenie części w motocyklu, zanim zostaną przepięte
-      parts.updateMatrixWorld(true);
-      for (const name of ['body', 'front', 'rearWheel', 'frontWheel']) {
-        const mesh = part(name) as THREE.Mesh;
-        paintBikePart(mesh, mesh.getWorldPosition(new THREE.Vector3()), name.endsWith('Wheel'), look);
-      }
+      paintBike(parts, look);
       head.position.copy(frontPart.position);
       const plate = frontPlate(look);
       plate.position.set(0.53, 0.9, 0).sub(frontPart.position);

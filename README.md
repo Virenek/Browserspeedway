@@ -67,14 +67,19 @@ Później: sterowanie dotykowe, pełny mecz (15 biegów, 3-2-1-0), zmienna nawie
 
 
 ## Zasoby
+`public/models/bike.glb` to własny model motocykla, budowany od zera skryptem `scripts/bike.py`
+w Blenderze 5.3.
+
 `public/models/rider.glb` to ciało z paczki
 [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) (Quaternius, CC0),
 bez twarzy i tekstur. `public/models/fan.glb` to jego lekka wersja dla publiczności; z tego samego
 ciała są też sędziowie i medycy.
 
-Modele odtwarza się z surowych plików w `assets-src/` (poza gitem; adresy w nagłówkach skryptów):
+Model motocykla powstaje z samego skryptu (`blender` musi być w PATH albo trzeba podać pełną ścieżkę);
+zawodnik i publiczność z surowych plików w `assets-src/` (poza gitem; adresy w nagłówkach skryptów):
 
 ```powershell
+npm run models:bike
 npm run models:rider
 npm run models:fan    # po models:rider, z gotowego rider.glb
 ```
