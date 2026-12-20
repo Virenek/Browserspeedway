@@ -1,6 +1,7 @@
 import type { Command } from '../input/keyboard';
 import { standings } from '../sim/sim';
 import type { State } from '../sim/types';
+import { TRACKS } from '../sim/tracks';
 import { canStart, menuHtml, MODES, type MenuView } from './menu';
 import './menu.css';
 import { dot, RIDERS } from './riders';
@@ -14,7 +15,7 @@ interface Sound {
 /** Menu i ekran wyników. Przyciski startu i powrotu wysyłają te same komendy co klawiatura. */
 export function createScreens(onCommand: (c: Command) => void, sound: Sound, level: number) {
   const root = document.getElementById('screen')!;
-  const menu: MenuView = { mode: 0, format: 0, levels: [level, level], muted: false, help: false };
+  const menu: MenuView & { track: number } = { mode: 0, format: 0, track: 0, levels: [level, level], muted: false, help: false };
   let inMenu = false;
 
   const show = (html: string) => {
@@ -34,6 +35,7 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
     const data = button?.dataset;
     if (!data) return;
     if (data.command) onCommand(data.command as 'go' | 'menu');
+    else if (data.track !== undefined) onCommand({ track: Number(data.track) });
     else if (data.mode !== undefined) pickMode(Number(data.mode));
     else if (data.format !== undefined) {
       menu.format = Number(data.format);
@@ -45,6 +47,11 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
     } else if (data.sound !== undefined) sound.toggle();
   });
   addEventListener('keydown', (e) => {
+    if (inMenu && !menu.help && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+      e.preventDefault();
+      const step = e.code === 'ArrowUp' ? -1 : 1;
+      return onCommand({ track: (menu.track + step + TRACKS.length) % TRACKS.length });
+    }
     if (!inMenu || menu.help || (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight')) return;
     pickMode(menu.mode + (e.code === 'ArrowLeft' ? -1 : 1));
   });
@@ -60,6 +67,10 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
     canStart: () => !menu.help && canStart(menu),
     /** Co wybrano w menu: liczba graczy i poziom rywali tego trybu. */
     selection: () => ({ players: menu.mode === 1 ? 2 : 1, level: menu.levels[menu.mode] ?? level }),
+    setTrack(next: number) {
+      menu.track = next;
+      if (inMenu) drawMenu();
+    },
     setLevel(next: number) {
       if (menu.mode < menu.levels.length) menu.levels[menu.mode] = next;
       if (inMenu) drawMenu();

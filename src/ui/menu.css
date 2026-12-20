@@ -30,7 +30,13 @@
 .menu .levels button[aria-pressed='true'], .menu .formats button[aria-pressed='true'] { background: #fff; color: #141210; }
 
 /* format stoi pod pierwszym polem i ma jego szerokość */
-.formats { display: flex; gap: 8px; width: calc((100% - 48px) / 4); margin-top: 2.5vh; }
+.options { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; margin: 2.5vh 0 12px; }
+.formats { display: flex; gap: 8px; width: calc((100% - 48px) / 4); }
+.tracks { flex: 1; min-width: 320px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tracks > span { font-weight: 800; text-transform: uppercase; font-size: 13px; }
+.menu .tracks button { min-height: 44px; padding: 0 12px; border: 2px solid #fff; font-size: 16px; font-weight: 800; }
+.tracks small { margin-left: 8px; font-size: 12px; font-weight: 600; opacity: 0.75; }
+.menu .tracks button[aria-pressed='true'] { background: #fff; color: #141210; }
 .menu .formats button { position: relative; flex: 1; min-width: 0; min-height: 52px; padding: 0 4px; border: 2px solid #fff; font-size: 16px; font-weight: 800; }
 .formats em { position: absolute; top: -12px; right: -6px; padding: 2px 8px; background: #f7d000; color: #141210; border: 1px solid #141210; font-size: 11px; font-style: normal; text-transform: uppercase; }
 

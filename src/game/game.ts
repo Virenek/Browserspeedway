@@ -4,6 +4,7 @@ import { isOut } from '../sim/bike';
 import { createView } from '../render/scene';
 import { defaultConfig } from '../sim/config';
 import { createState, DT, step } from '../sim/sim';
+import { selectTrack } from '../sim/tracks';
 import type { State } from '../sim/types';
 import { createHud } from '../ui/hud';
 import { createPanel } from '../ui/panel';
@@ -57,6 +58,13 @@ export function startGame() {
 
   function command(c: Command) {
     if (c === 'camera') return view.toggleCamera();
+    if (typeof c === 'object' && 'track' in c) {
+      if (mode !== 'menu') return;
+      selectTrack(cfg, c.track);
+      view.rebuildTrack();
+      screens.setTrack(c.track);
+      return restart();
+    }
     if (typeof c === 'object') {
       if (mode === 'heat') return; // poziom wybiera się przed biegiem
       screens.setLevel(c.level);

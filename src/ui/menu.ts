@@ -1,3 +1,4 @@
+import { TRACKS } from '../sim/tracks';
 import { LEVELS } from './riders';
 
 /** Tryby to cztery pola startowe; kolory jak kaski. Na razie gotowy jest tylko pierwszy. */
@@ -23,6 +24,8 @@ export const canStart = (s: Selection) => MODES[s.mode]!.ready && FORMATS[s.form
 export interface MenuView extends Selection {
   /** Poziom rywali osobno dla każdego trybu z botami. */
   levels: number[];
+  /** indeks w TRACKS */
+  track?: number;
   muted: boolean;
   help: boolean;
 }
@@ -35,6 +38,7 @@ const HELP = `
         <dt>Enter</dt><dd>pod taśmę</dd>
         <dt>Spacja</dt><dd>rusz, gdy taśma pójdzie w górę</dd>
         <dt>← →</dt><dd>skręt; im dłużej, tym głębiej (w menu: wybór pola)</dd>
+        <dt>↑ ↓</dt><dd>w menu: wybór toru</dd>
         <dt>W, A D</dt><dd>split screen: start i skręt lewego gracza (prawy: spacja i strzałki)</dd>
         <dt>1–3</dt><dd>poziom rywali</dd>
         <dt>C</dt><dd>widok z trybuny</dd>
@@ -67,6 +71,10 @@ export function menuHtml(v: MenuView) {
       `<button data-format="${i}" aria-pressed="${i === v.format}">${f.label}${f.ready ? '' : '<em>Wkrótce</em>'}</button>`,
   ).join('');
 
+  const tracks = TRACKS.map(
+    (t, i) => `<button data-track="${i}" aria-pressed="${i === (v.track ?? 0)}">${t.name}<small>${t.desc}</small></button>`,
+  ).join('');
+
   const ready = canStart(v);
   return `<div class="menu">
     <div class="tools">
@@ -78,7 +86,10 @@ export function menuHtml(v: MenuView) {
       <div class="tape" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="gates">${gates}</div>
     </div>
-    <div class="formats" role="group" aria-label="Format">${formats}</div>
+    <div class="options">
+      <div class="formats" role="group" aria-label="Format">${formats}</div>
+      <div class="tracks" role="group" aria-label="Tor"><span>Tor ↑↓</span>${tracks}</div>
+    </div>
     <button class="start" data-command="go"${ready ? '' : ' disabled'}>
       <span>${ready ? 'Pod taśmę' : 'Wkrótce'}</span>${ready ? '<kbd>Enter ↵</kbd>' : ''}
     </button>

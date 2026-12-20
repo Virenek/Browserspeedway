@@ -6,6 +6,7 @@ import type { Bike, State } from '../sim/types';
 import { RIDERS } from '../ui/riders';
 import { createBikeModel, type BikeModel } from './bikeModel';
 import { createDust } from './dust';
+import { standCamera } from './stadiums';
 import { buildTrack } from './trackMesh';
 
 /** Kamera zza pleców. W split screenie połowa ekranu obcina boki, więc stoi dalej i patrzy szerzej. */
@@ -129,7 +130,8 @@ export function createView(cfg: Config) {
     else if (!b.fallen) view.angle += wrapAngle(target - view.angle) * Math.min(1, 6 * dt);
     view.snap = false;
     if (stand) {
-      camera.position.set(0, 16, cfg.track.radius + cfg.track.straightWidth + 26);
+      const at = standCamera(cfg);
+      camera.position.set(0, at.y, at.z);
       camera.lookAt(x * 0.7, 0, -y * 0.5);
       return;
     }

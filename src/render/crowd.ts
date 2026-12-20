@@ -54,6 +54,11 @@ interface Fan {
   outfit: number[]; // top, legs, hair, skin jako 0xRRGGBB
 }
 
+export interface Place {
+  at: THREE.Vector3;
+  turn: number;
+}
+
 /** Grupa kibiców w tej samej pozie siedzącej. */
 interface Block {
   fans: Fan[];
@@ -100,26 +105,36 @@ export function createCrowd() {
 
   function fans(stand: THREE.Group, length: number, rows: number) {
     const perRow = Math.floor(length / 0.85);
-    const poses: Pose[] = ['sit', 'sitFolded'];
-    const seated: Fan[][] = poses.map(() => []);
+    const places: Place[] = [];
     for (let row = 0; row < rows; row++) {
       // ławka wzdłuż rzędu
       box(stand, 0x2f5d9e, [length, 0.08, 0.42], 0, 0.9 + row * 0.9 + SEAT - 0.13, row * 1.6 + 0.25);
       for (let i = 0; i < perRow; i++) {
         if (Math.random() < 0.22) continue;
         const x = -length / 2 + i * 0.85 + 0.4 + (Math.random() - 0.5) * 0.2;
-        pick(seated).push({
-          at: new THREE.Vector3(x, 0.9 + row * 0.9 + SEAT, row * 1.6 + 0.2),
-          size: 0.9 + Math.random() * 0.12,
-          turn: Math.PI + (Math.random() - 0.5) * 0.35, // twarzą do toru (-z)
-          phase: Math.random() * Math.PI * 2,
-          outfit: [SHIRTS, TROUSERS, HAIR, SKIN].map((list) => pick(list)),
-        });
+        // twarzą do toru (-z)
+        places.push({ at: new THREE.Vector3(x, 0.9 + row * 0.9 + SEAT, row * 1.6 + 0.2), turn: Math.PI });
       }
+    }
+    seat(stand, places);
+  }
+
+  /** Sadza po jednym kibicu w każdym miejscu; `turn` to kierunek twarzy. */
+  function seat(parent: THREE.Group, places: Place[]) {
+    const poses: Pose[] = ['sit', 'sitFolded'];
+    const seated: Fan[][] = poses.map(() => []);
+    for (const { at, turn } of places) {
+      pick(seated).push({
+        at,
+        size: 0.9 + Math.random() * 0.12,
+        turn: turn + (Math.random() - 0.5) * 0.35,
+        phase: Math.random() * Math.PI * 2,
+        outfit: [SHIRTS, TROUSERS, HAIR, SKIN].map((list) => pick(list)),
+      });
     }
     seated.forEach((list, k) => {
       const group = block(poses[k]!, list, material);
-      stand.add(group.mesh);
+      parent.add(group.mesh);
       blocks.push(group);
     });
   }
@@ -159,6 +174,7 @@ export function createCrowd() {
   return {
     group,
     stand,
+    seat,
     update(state: State, dt: number) {
       time += dt;
       const excited =

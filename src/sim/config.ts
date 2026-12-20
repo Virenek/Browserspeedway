@@ -2,9 +2,12 @@
  * Wszystkie parametry fizyki i toru. Panel strojenia zmienia je na żywo,
  * symulacja dostaje obiekt jako argument (nie importuje globalnej instancji).
  */
+import type { Venue } from './tracks';
+
 export function defaultConfig() {
   return {
     track: {
+      venue: 'classic' as Venue,
       straightLength: 80, // m
       radius: 38.2, // m, promień linii pomiarowej (1 m od krawężnika) → 400 m (FIM: 260–425)
       straightWidth: 14,

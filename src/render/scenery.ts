@@ -4,8 +4,10 @@ import { innerRadius } from '../sim/track';
 import type { State } from '../sim/types';
 import { createCrowd } from './crowd';
 import { buildLandscape } from './landscape';
+import { buildMotoarena } from './motoarena';
 import { createOfficials } from './officials';
 import { bake, box, mesh, pick } from './parts';
+import { STADIUMS } from './stadiums';
 
 // wygląd, nie symulacja: tu wolno używać Math.random
 
@@ -51,23 +53,26 @@ export function createScenery(cfg: Config) {
   const fence = innerRadius(cfg) + width;
   const end = L / 2 + innerRadius(cfg) + bendWidth; // najdalszy punkt łuku
 
+  const classic = cfg.track.venue === 'classic';
   const crowd = createCrowd();
   group.add(crowd.group);
-  crowd.stand(L, 0, fence + 5, 0, false, 5); // niska i bez dachu, bo stąd patrzy kamera „z trybuny”
-  crowd.stand(L, 0, -(fence + 5), Math.PI, true);
-  crowd.stand(56, end + 8, 0, Math.PI / 2, false);
-  crowd.stand(56, -(end + 8), 0, -Math.PI / 2, false);
-
-  bake(crowd.group);
+  if (classic) {
+    crowd.stand(L, 0, fence + 5, 0, false, 5); // niska i bez dachu, bo stąd patrzy kamera „z trybuny”
+    crowd.stand(L, 0, -(fence + 5), Math.PI, true);
+    crowd.stand(56, end + 8, 0, Math.PI / 2, false);
+    crowd.stand(56, -(end + 8), 0, -Math.PI / 2, false);
+    bake(crowd.group);
+  } else if (cfg.track.venue === 'motoarena') buildMotoarena(cfg, group, crowd);
+  else STADIUMS[cfg.track.venue]!(cfg, group, crowd);
 
   const officials = createOfficials(cfg);
   group.add(officials.group);
   group.add(buildLandscape());
-  paddock(group, -(fence + 27));
+  if (classic) paddock(group, -(fence + 27));
   tractor(group, L / 2 - 10, innerRadius(cfg) - 16);
 
-  // maszty oświetleniowe z baterią lamp
-  for (const sx of [-1, 1]) {
+  // maszty oświetleniowe z baterią lamp (pozostałe stadiony stawiają własne)
+  for (const sx of classic ? [-1, 1] : []) {
     for (const sz of [-1, 1]) {
       const mast = new THREE.Group();
       mast.position.set(sx * (L / 2 + 52), 0, sz * (fence + 12));
@@ -83,7 +88,7 @@ export function createScenery(cfg: Config) {
 
   // maszty z flagami za końcami prostych
   const flags: THREE.Mesh[] = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < (classic ? 8 : 0); i++) {
     const x = (i < 4 ? -1 : 1) * (L / 2 + 6 + (i % 4) * 5);
     const z = -(fence + 14);
     box(group, 0xd9dbe0, [0.14, 9, 0.14], x, 4.5, z);

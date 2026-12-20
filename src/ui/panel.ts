@@ -1,5 +1,6 @@
 import GUI from 'lil-gui';
 import { defaultConfig, type Config } from '../sim/config';
+import { TRACKS } from '../sim/tracks';
 
 /** Panel strojenia: zmienia obiekt konfiguracji na żywo. */
 export function createPanel(cfg: Config, onTrackChange: () => void, volume: Record<string, number>) {
@@ -59,6 +60,8 @@ export function createPanel(cfg: Config, onTrackChange: () => void, volume: Reco
       reset: () => {
         const fresh = defaultConfig();
         const level = cfg.ai.level;
+        // reset dotyczy strojenia, nie wybranego toru
+        Object.assign(fresh.track, TRACKS.find((t) => t.dims.venue === cfg.track.venue)!.dims);
         for (const key of Object.keys(fresh) as (keyof Config)[]) Object.assign(cfg[key], fresh[key]);
         cfg.ai.level = level;
         gui.controllersRecursive().forEach((c) => c.updateDisplay());
