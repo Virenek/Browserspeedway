@@ -1,0 +1,30 @@
+Copyright (c) 2026 Virenek. Wszelkie prawa zastrzeżone. / All rights reserved.
+
+PL
+Kod źródłowy i pozostałe materiały w tym repozytorium są udostępnione wyłącznie
+do wglądu. Bez uprzedniej pisemnej zgody autora nie wolno ich kopiować,
+modyfikować, rozpowszechniać, publikować, sprzedawać ani wykorzystywać we
+własnych projektach, w całości lub w części. Nie ogranicza to praw, których
+nie można wyłączyć na mocy przepisów, ani prawa do wyświetlania i forkowania
+repozytorium w serwisie GitHub zgodnie z regulaminem GitHuba.
+
+EN
+The source code and other materials in this repository are made available for
+viewing only. Without the author's prior written permission you may not copy,
+modify, distribute, publish, sell or use them in your own projects, in whole or
+in part. This does not limit rights that cannot be excluded by law, or the right
+to view and fork this repository on GitHub under GitHub's Terms of Service.
+
+The materials are provided "as is", without warranty of any kind.
+
+WYJĄTKI / EXCEPTIONS
+Poniższe elementy nie są objęte powyższym zastrzeżeniem i podlegają własnym
+licencjom. / The following are not covered by the notice above and remain under
+their own licenses.
+
+- public/models/rider.glb
+  Na podstawie / based on "Universal Base Characters", Quaternius, CC0 1.0:
+  https://quaternius.com/packs/universalbasecharacters.html
+
+- Biblioteki zewnętrzne / third-party libraries (package.json): własne licencje
+  ich autorów / their authors' own licenses.
