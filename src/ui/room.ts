@@ -2,7 +2,9 @@
 import { NICK } from '../account/profile';
 import { createRoom, joinRoom, listPublic, type Lobby } from '../online/lobby';
 import { MIN_SEATS, parseCode, seatsFor, type PublicRoom } from '../online/room';
-import { LEVELS } from './riders';
+import { dot, LEVELS, RIDERS } from './riders';
+import { standings } from '../sim/sim';
+import type { State } from '../sim/types';
 import { TRACKS } from '../sim/tracks';
 import { escape } from './escape';
 import './account.css';
@@ -33,7 +35,7 @@ export function lobbyHtml(lobby: Lobby) {
     ${settings}
     <output>${state.closed ? 'Gospodarz wyszedł. Pokój jest zamknięty.' : ''}</output>
     <div class="row">
-      <button type="button" class="main" disabled title="Wyścig online jest następnym krokiem">Start (wkrótce)</button>
+      ${host && !state.closed ? '<button type="button" class="main" data-start>Start</button>' : '<button type="button" class="main" disabled>' + (state.closed ? 'Pokój zamknięty' : 'Czekaj na gospodarza') + '</button>'}
       <button type="button" data-leave>Wyjdź</button>
     </div>
   </form>`;
@@ -55,7 +57,20 @@ function entryHtml(join: boolean, nick: string) {
 }
 
 /** `defaultNick`: nick z konta, jeśli ktoś jest zalogowany; gość wpisuje własny. */
-export function createRoomDialog(defaultNick: () => string | undefined, defaults: () => { track: number; level: number }) {
+export interface RoomHooks {
+  /** pokój utworzony albo dołączony: gra podpina się pod jego wiadomości */
+  onLobby(lobby: Lobby): void;
+  /** gospodarz kliknął Start */
+  onStart(): void;
+  /** wyszliśmy z pokoju (Esc, zamknięcie okna) */
+  onLeave(): void;
+}
+
+export function createRoomDialog(
+  defaultNick: () => string | undefined,
+  defaults: () => { track: number; level: number },
+  hooks: RoomHooks,
+) {
   const dialog = document.createElement('dialog');
   dialog.className = 'account';
   document.body.append(dialog);
@@ -83,8 +98,15 @@ export function createRoomDialog(defaultNick: () => string | undefined, defaults
       ? rooms.map((r) => `<li><button type="button" data-code="${r.code}">${r.code} · ${escape(r.host)} · ${escape(TRACKS[r.track]?.name ?? '')} · ${r.taken}/${r.max}</button></li>`).join('')
       : '<li><em>Brak publicznych pokoi. Wpisz kod od znajomego.</em></li>';
 
+  /** Wyścig zamyka okno, ale zostajemy w pokoju. */
+  let keep = false;
   dialog.addEventListener('close', () => {
+    if (keep) {
+      keep = false;
+      return stopListing();
+    }
     leave();
+    hooks.onLeave();
     stopListing();
   });
   dialog.addEventListener('click', (e) => {
@@ -94,6 +116,7 @@ export function createRoomDialog(defaultNick: () => string | undefined, defaults
       dialog.querySelector<HTMLInputElement>('input[name=code]')!.value = pick.dataset.code!;
       return;
     }
+    if (t.closest('[data-start]')) return hooks.onStart();
     if (t.closest('[data-close],[data-leave]')) dialog.close();
   });
   dialog.addEventListener('change', (e) => {
@@ -121,6 +144,7 @@ export function createRoomDialog(defaultNick: () => string | undefined, defaults
       const l = code ? await joinRoom(code, nick, draw) : await createRoom(nick, draw);
       if (!dialog.open) return l.leave(); // okno zamknięto w trakcie łączenia
       lobby = l;
+      hooks.onLobby(l);
       stopListing();
       if (!code) l.configure({ ...defaults(), public: data.get('public') === '1' });
       draw();
@@ -130,6 +154,24 @@ export function createRoomDialog(defaultNick: () => string | undefined, defaults
   });
 
   return {
+    lobby: () => lobby,
+    /** Chowa okno na czas wyścigu, bez wychodzenia z pokoju. */
+    hide() {
+      if (!dialog.open) return;
+      keep = true;
+      dialog.close();
+    },
+    /** Wraca do lobby po wyścigu. */
+    show() {
+      if (!lobby || dialog.open) return;
+      draw();
+      dialog.showModal();
+    },
+    /** Wychodzi z pokoju i zamyka okno. */
+    leave() {
+      if (dialog.open) dialog.close();
+      else leave();
+    },
     open(join: boolean) {
       leave();
       let nick = defaultNick() ?? '';
@@ -148,4 +190,25 @@ export function createRoomDialog(defaultNick: () => string | undefined, defaults
         }).then((stop) => (dialog.open ? (stopList = stop) : stop()));
     },
   };
+}
+
+/** Wyniki wyścigu online: nicki zamiast „Ty/lewy/prawy”. `nicks[i]`: kto jedzie motocyklem i. */
+export function onlineResultsHtml(state: State, nicks: (string | undefined)[], me: number, host: boolean) {
+  const rows = standings(state)
+    .map((i, place) => {
+      const b = state.bikes[i]!;
+      const time = b.finishTime !== null ? `${b.finishTime.toFixed(2)} s` : b.excluded ? 'wykluczony' : b.fallen ? 'upadek' : 'nie ukończył';
+      const best = b.lapTimes.length ? `${Math.min(...b.lapTimes).toFixed(2)} s` : '–';
+      const who = nicks[i] === undefined ? 'Bot' : escape(nicks[i]!);
+      return `<tr class="${i === me ? 'me' : ''}"><td>${place + 1}</td><td>${dot(RIDERS[i]!.color)}${who}${i === me ? ' (Ty)' : ''}</td><td>${time}</td><td>${best}</td></tr>`;
+    })
+    .join('');
+  return `<div class="card">
+    <h2>Wyniki biegu</h2>
+    <table><tr><th></th><th>Zawodnik</th><th>Czas</th><th>Najlepsze okr.</th></tr>${rows}</table>
+    <div class="row">
+      <button class="main" data-command="go">Wróć do pokoju (Enter)</button>
+      <button data-command="menu">Wyjdź z pokoju (Esc)</button>
+    </div>
+    <p>${host ? 'Kolejny bieg zaczniesz przyciskiem Start w pokoju.' : 'Gospodarz zaczyna kolejny bieg w pokoju.'}</p></div>`;
 }

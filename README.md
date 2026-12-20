@@ -9,7 +9,7 @@ npm run build
 
 ## Menu
 Cztery pola startowe to tryby: **Single player** i **Split screen** (gotowe), **Utwórz pokój**
-i **Dołącz** (lobby gotowe, wyścig online wkrótce). Pod pierwszym polem jest format: jeden bieg albo pełne zawody.
+i **Dołącz** (lobby i wyścig online). Pod pierwszym polem jest format: jeden bieg albo pełne zawody.
 
 ## Turniej indywidualny
 Na razie w single playerze. 16 zawodników, 20 biegów, punkty 3-2-1-0; każdy jedzie 5 razy
@@ -122,4 +122,7 @@ Utwórz pokój i Dołącz działają bez logowania, jeśli jest `.env` z Supabas
 poziom botów i liczbę pól (2–4); jego ustawienia są w jego danych Presence, więc dołączający je widzą.
 Logika w `src/online/room.ts`, sieć w `src/online/lobby.ts`, okno w `src/ui/room.ts`.
 Pokój może być prywatny (tylko kod) albo publiczny: publiczny ogłasza się na kanale `zuzel:publiczne`, a okno „Dołącz” pokazuje te z wolnymi miejscami.
-Sam wyścig online jeszcze nie działa.
+Gospodarz klika Start i wszyscy jadą ten sam bieg (2–4 pola, reszta to boty). Rollback: każdy liczy całą symulację u siebie,
+sieć niesie tylko wejścia (gaz i skręt), a gdy przewidywanie rywala się myli, symulacja cofa się i liczy od nowa (`src/online/rollback.ts`).
+Paczki idą kanałem pokoju (Supabase Broadcast, `src/online/match.ts`). Kto wyjdzie w trakcie, jedzie dalej bez gazu; wyjście gospodarza kończy bieg.
+Falstart powtarza start (decyduje gospodarz). WebRTC jako szybsze łącze jest w planie.

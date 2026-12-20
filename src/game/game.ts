@@ -16,6 +16,7 @@ import {
   type Tournament,
 } from '../competition/tournament';
 import { createKeyboard, type Command } from '../input/keyboard';
+import { createMatch, makeStart, type Match, type StartMsg } from '../online/match';
 import { isOut } from '../sim/bike';
 import { createView } from '../render/scene';
 import { defaultConfig } from '../sim/config';
@@ -25,8 +26,8 @@ import { selectTrack } from '../sim/tracks';
 import type { State } from '../sim/types';
 import { createAccountDialog } from '../ui/account';
 import { createHud } from '../ui/hud';
-import { createRoomDialog } from '../ui/room';
-import { RIDERS } from '../ui/riders';
+import { createRoomDialog, onlineResultsHtml } from '../ui/room';
+import { RIDERS, type Look } from '../ui/riders';
 import { createScreens } from '../ui/screens';
 import { computingHtml, heatHtml, tournamentHtml } from '../ui/tournament';
 
@@ -81,7 +82,7 @@ export function startGame() {
   const gameMode = (): GameMode => (tour ? 'turniej' : players > 1 ? 'split' : 'single');
 
   const enter = (next: Mode) => {
-    if (next === 'results' && mode === 'heat') trackHeat('finish', gameMode(), track);
+    if (next === 'results' && mode === 'heat' && !online) trackHeat('finish', gameMode(), track);
     mode = next;
     hud.visible(next === 'heat');
     hud.split(players);
@@ -94,6 +95,7 @@ export function startGame() {
   };
 
   const showResults = () => {
+    if (online) return screens.page(onlineResultsHtml(online.session.state, online.msg.slots.map((s) => s.nick), online.me, online.isHost));
     if (!tour || !current) return screens.results(state, players);
     showHeat(heatResult(current.setup, current.heat));
   };
@@ -192,7 +194,97 @@ export function startGame() {
     enter('results');
   };
 
+  // ---- wyścig online w pokoju: rollback; własny motocykl jest w widoku zawsze pierwszy ----
+  let online: Match | null = null;
+  let order: number[] = []; // numer w widoku -> numer w symulacji
+  let runNo = 0;
+  let netWait = 0;
+  let noticeUntil = 0;
+  const netInfo = document.createElement('div');
+  netInfo.style.cssText =
+    'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;color:#fff;font:800 18px Archivo,system-ui,sans-serif;text-shadow:0 2px 6px #000;pointer-events:none;text-align:center';
+  document.body.append(netInfo);
+  const say = (text: string, ms = 5000) => {
+    netInfo.textContent = text;
+    noticeUntil = performance.now() + ms;
+  };
+  /** Stan w kolejności widoku: kamera, HUD i dźwięk zawsze śledzą motocykl pierwszy. */
+  const seen = (s: State): State =>
+    online ? { ...s, bikes: order.map((i) => s.bikes[i]!), drivers: order.map((i) => s.drivers[i]!) } : s;
+
+  const startOnline = (msg: StartMsg) => {
+    const lobby = rooms.lobby();
+    if (!lobby) return;
+    online?.stop();
+    const m = createMatch(lobby, msg, cfg);
+    if (!m) return; // czekaliśmy na wolne pole
+    online = m;
+    runNo = msg.run;
+    players = 1;
+    cfg.ai.level = msg.level;
+    setTrack(msg.track);
+    order = [m.me, ...Array.from({ length: msg.max }, (_, i) => i).filter((i) => i !== m.me)];
+    const looks: Look[] = Array.from({ length: msg.max }, (_, i) => ({ ...RIDERS[i]!, name: msg.slots[i]?.nick ?? RIDERS[i]!.name }));
+    const cast = order.map((i) => looks[i]!);
+    view.setCast(cast);
+    hud.cast(cast, 'Powtórka startu');
+    state = m.session.state;
+    prev = structuredClone(state);
+    waited = 0;
+    netWait = 0;
+    controls.reset();
+    view.reset();
+    rooms.hide();
+    enter('heat');
+  };
+
+  /** Gospodarz: nowy bieg w tym samym pokoju (także po falstarcie). */
+  function hostStart() {
+    const lobby = rooms.lobby();
+    if (!lobby) return;
+    const msg = makeStart(lobby, runNo + 1, Date.now() | 0);
+    lobby.send(msg);
+    startOnline(msg);
+  }
+
+  function leaveOnline(message = '') {
+    online?.stop();
+    online = null;
+    rooms.leave();
+    view.setCast(RIDERS);
+    hud.cast(RIDERS);
+    restart();
+    enter('menu');
+    if (message) say(message);
+  }
+
+  /** Jeden krok symulacji online. */
+  const stepOnline = () => {
+    const m = online!;
+    const s = m.session;
+    prev = structuredClone(s.state);
+    const moved = m.tick(controls.forPlayers(1)[0]!.sample());
+    state = s.state;
+    netWait = !moved && s.waiting() ? netWait + DT : 0;
+    if (m.watch()) return leaveOnline('Gospodarz wyszedł. Wyścig przerwany.');
+    if (!s.confirmed()) {
+      waited = 0;
+      return;
+    }
+    if (s.state.phase === 'finished' && mode === 'heat' && (waited += DT) > RESULTS_DELAY) enter('results');
+    else if (s.state.phase === 'falseStart' && (waited += DT) > FALSE_START_PAUSE && m.isHost) hostStart();
+  };
+
   function command(c: Command) {
+    if (online) {
+      if (c === 'camera') return view.toggleCamera();
+      if (c === 'menu') return leaveOnline();
+      if (c === 'go' && mode === 'results') {
+        screens.hide();
+        rooms.show();
+      }
+      return;
+    }
     if (c === 'camera') return view.toggleCamera();
     if (typeof c === 'object' && 'track' in c) {
       if (mode !== 'menu') return;
@@ -267,6 +359,16 @@ export function startGame() {
   const rooms = createRoomDialog(
     () => signedIn?.profile?.nick,
     () => ({ track, level: cfg.ai.level }),
+    {
+      onLobby: (lobby) =>
+        lobby.onMessage((m) => {
+          if (m?.t === 'start') startOnline(m as StartMsg);
+        }),
+      onStart: hostStart,
+      onLeave: () => {
+        if (online) leaveOnline();
+      },
+    },
   );
   if (ENABLED) screens.setAccount(null);
   trackVisit();
@@ -274,6 +376,19 @@ export function startGame() {
     void import('../ui/panel').then(({ createPanel }) =>
       createPanel(cfg, () => view.rebuildTrack(), audio.volume, () => recorder.taint()),
     );
+  if (import.meta.env.DEV)
+    Object.assign(window, {
+      netDebug: () =>
+        online && {
+          step: online.session.step,
+          phase: online.session.state.phase,
+          resim: online.session.resimulated,
+          confirmed: online.session.confirmed(),
+          waiting: online.session.waiting(),
+          me: online.me,
+          dist: online.session.state.bikes.map((b) => Math.round(b.distance * 100) / 100),
+        },
+    });
   // podgląd zapisu przejazdu w konsoli
   if (import.meta.env.DEV) Object.assign(window, { zapisPrzejazdu: () => recorder.record() });
   restart();
@@ -287,6 +402,10 @@ export function startGame() {
     pending += dt;
     while (pending >= DT) {
       pending -= DT;
+      if (online && mode !== 'menu') {
+        stepOnline();
+        continue;
+      }
       if (mode === 'menu' || mode === 'table' || mode === 'computing') {
         controls.reset(); // spacja poza biegiem nie może dać falstartu
         continue;
@@ -306,11 +425,14 @@ export function startGame() {
         else restart();
       } else if (mode === 'heat' && state.phase === 'finished' && (waited += DT) > RESULTS_DELAY) enter('results');
     }
+    if (online) state = online.session.state; // rollback może podmienić obiekt stanu
+    if (online && netWait > 0.4) netInfo.textContent = 'Czekam na innych graczy…';
+    else if (performance.now() > noticeUntil) netInfo.textContent = '';
     const views = mode === 'menu' ? 1 : players;
-    view.draw(prev, state, pending / DT, dt, views);
+    view.draw(seen(prev), seen(state), pending / DT, dt, views);
     // po biegu (tabela wyników) zostaje stadion, w menu i między biegami turnieju jest cisza
-    audio.update(mode === 'heat', mode !== 'heat' && mode !== 'results', state, view.listeners(views));
-    if (mode === 'heat') hud.update(state, cfg, !view.fromStand());
+    audio.update(mode === 'heat', mode !== 'heat' && mode !== 'results', seen(state), view.listeners(views));
+    if (mode === 'heat') hud.update(seen(state), cfg, !view.fromStand());
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

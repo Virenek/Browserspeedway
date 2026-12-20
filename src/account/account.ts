@@ -29,7 +29,7 @@ let loading: Promise<SupabaseClient> | null = null;
 /** Biblioteka pobiera się dopiero, gdy ktoś się loguje albo już był zalogowany. */
 export const client = () =>
   (loading ??= import('@supabase/supabase-js').then(({ createClient }) =>
-    createClient(URL_!, KEY!, { auth: { flowType: 'pkce' } }),
+    createClient(URL_!, KEY!, { auth: { flowType: 'pkce' }, realtime: { params: { eventsPerSecond: 40 } } }),
   ));
 
 function mayBeSignedIn() {

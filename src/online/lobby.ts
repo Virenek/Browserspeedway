@@ -14,6 +14,10 @@ export interface LobbyState {
 
 export interface Lobby {
   readonly state: LobbyState;
+  /** Wiadomość do pozostałych graczy w pokoju (nie wraca do nadawcy). */
+  send(message: unknown): void;
+  /** Odbiór wiadomości od innych graczy; zwraca funkcję odpinającą. */
+  onMessage(listener: (message: any) => void): () => void;
   /** tylko gospodarz */
   configure(patch: Partial<Settings>): void;
   leave(): void;
@@ -28,10 +32,11 @@ const DEFAULTS: Settings = { track: 0, level: 1, max: 4, public: false };
 /** Tworzy kanał o nazwie kodu i czeka na pierwszą synchronizację obecności. */
 async function open(code: string, id: string) {
   /** Callbacków Presence nie wolno dodawać po subscribe, więc jeden stały odsyła do tego pola. */
-  const hooks = { sync: () => {} };
+  const hooks = { sync: () => {}, message: (_: unknown) => {} };
   const channel = (await client()).channel(`zuzel:${code}`, { config: { presence: { key: id } } });
   const synced = new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Brak połączenia z serwerem.')), SYNC_TIMEOUT);
+    channel.on('broadcast', { event: 'm' }, ({ payload }) => hooks.message(payload));
     channel.on('presence', { event: 'sync' }, () => {
       clearTimeout(timer);
       resolve();
@@ -50,7 +55,7 @@ async function open(code: string, id: string) {
 const metas = (channel: RealtimeChannel) =>
   Object.values(channel.presenceState<Meta>()).flatMap((list) => list.slice(0, 1));
 
-function build(channel: RealtimeChannel, hooks: { sync(): void }, code: string, me: Meta, onChange: () => void): Lobby {
+function build(channel: RealtimeChannel, hooks: { sync(): void; message(m: unknown): void }, code: string, me: Meta, onChange: () => void): Lobby {
   const state: LobbyState = { code, me: me.id, members: [], settings: { ...DEFAULTS }, closed: false };
   let own = me;
   let gone: ReturnType<typeof setTimeout> | undefined;
@@ -98,9 +103,18 @@ function build(channel: RealtimeChannel, hooks: { sync(): void }, code: string, 
     })();
   };
   hooks.sync = refresh;
+  const listeners = new Set<(m: any) => void>();
+  hooks.message = (m) => listeners.forEach((f) => f(m));
   refresh();
   return {
     state,
+    send(message) {
+      void channel.send({ type: 'broadcast', event: 'm', payload: message });
+    },
+    onMessage(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
     configure(patch) {
       if (!own.host) return;
       own = { ...own, ...patch };

@@ -21,10 +21,10 @@ export function accountHtml(a: Account) {
   const patterns = PATTERNS.map(
     ([value, label]) => `<option value="${value}"${value === suit.pattern ? ' selected' : ''}>${label}</option>`,
   ).join('');
-  const premium = a.premiumUntil ? `do ${new Date(a.premiumUntil).toLocaleDateString('pl')}` : 'brak';
   return `<form>
     <h2>Konto</h2>
-    <p>${escape(a.email)} · Premium: ${premium}</p>
+    <!-- Status Premium chwilowo ukryty (Etap 5); dane w a.premiumUntil zostają -->
+    <p>${escape(a.email)}</p>
     <label>Nick <input name="nick" required minlength="3" maxlength="16" value="${escape(a.profile?.nick ?? '')}" autocomplete="off"></label>
     <label>Kraj <select name="country"><option value="">–</option>${countries}</select></label>
     <label>Kevlar <input type="color" name="main" value="${suit.main}"></label>
