@@ -263,7 +263,8 @@ export function startGame() {
     }
     const views = mode === 'menu' ? 1 : players;
     view.draw(prev, state, pending / DT, dt, views);
-    audio.update(mode === 'heat', state, view.listeners(views));
+    // po biegu (tabela wyników) zostaje stadion, w menu i między biegami turnieju jest cisza
+    audio.update(mode === 'heat', mode !== 'heat' && mode !== 'results', state, view.listeners(views));
     if (mode === 'heat') hud.update(state, cfg, !view.fromStand());
     requestAnimationFrame(frame);
   };

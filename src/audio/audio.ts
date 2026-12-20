@@ -41,6 +41,7 @@ export function createAudio() {
   let nextHorn = 0;
   let finished = false;
   let inHeat = false;
+  let opening: AudioBufferSourceNode | null = null; // nagranie ruszania spod taśmy
 
   const listeners: (() => void)[] = [];
   const toggle = () => {
@@ -72,6 +73,7 @@ export function createAudio() {
     master.connect(soften).connect(limiter).connect(ctx.destination);
     for (const key of Object.keys(volume) as (keyof typeof volume)[]) {
       bus[key] = ctx.createGain();
+      bus[key].gain.value = 0; // poziomy ustawia update()
       bus[key].connect(master);
     }
     void load(ctx);
@@ -143,6 +145,7 @@ export function createAudio() {
       source.buffer = buffers['start-go'];
       source.connect(bus.silnik);
       source.start();
+      opening = source;
       goAt = now;
       horn();
     }
@@ -200,11 +203,16 @@ export function createAudio() {
     toggle,
     muted: () => muted,
     onChange: (listener: () => void) => void listeners.push(listener),
-    /** Wołane co klatkę; `heat` mówi, czy trwa bieg (w menu i przy wynikach silniki milczą). */
-    update(heat: boolean, state: State, ears: Listener[]) {
+    /**
+     * Wołane co klatkę; `heat` mówi, czy trwa bieg (przy wynikach silniki milczą),
+     * `menu`, czy ma być całkiem cicho.
+     */
+    update(heat: boolean, menu: boolean, state: State, ears: Listener[]) {
       if (!ready || !ctx) return;
       const now = ctx.currentTime;
-      for (const key of Object.keys(volume) as (keyof typeof volume)[]) bus[key].gain.value = volume[key];
+      for (const key of Object.keys(volume) as (keyof typeof volume)[]) {
+        bus[key].gain.setTargetAtTime(menu ? 0 : volume[key], now, menu ? 0.05 : 0.2);
+      }
 
       if (heat) {
         const next = state.phase;
@@ -214,6 +222,8 @@ export function createAudio() {
         startSounds('finished'); // tylko wycisza silniki pod taśmą
         phase = null;
         goAt = -100;
+        opening?.stop();
+        opening = null;
       }
       inHeat = heat;
 
