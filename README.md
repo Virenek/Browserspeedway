@@ -50,3 +50,9 @@ Później: sterowanie dotykowe, pełny mecz (15 biegów, 3-2-1-0), zmienna nawie
 `public/models/rider.glb` to ciało z paczki
 [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) (Quaternius, CC0),
 bez twarzy i tekstur.
+
+Modele odtwarza się z surowych plików w `assets-src/` (poza gitem; adresy w nagłówkach skryptów):
+
+```powershell
+npm run models:rider
+```
