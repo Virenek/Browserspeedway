@@ -2,11 +2,10 @@ import * as THREE from 'three';
 import type { Config } from '../sim/config';
 import { rad, wrapAngle } from '../sim/math';
 import type { Bike, State } from '../sim/types';
+import { RIDERS } from '../ui/riders';
 import { createBikeModel, type BikeModel } from './bikeModel';
 import { createDust } from './dust';
 import { buildTrack } from './trackMesh';
-
-const HELMETS = [0xd62828, 0x1d5fd1, 0xf5f5f5, 0xf7d000];
 
 /** Tylko czyta stan symulacji i interpoluje między dwoma krokami. */
 export function createView(cfg: Config) {
@@ -82,6 +81,7 @@ export function createView(cfg: Config) {
         model.front.rotation.y = b.fallen ? 0 : Math.max(-0.9, Math.min(0.9, b.slip));
         const turned = b.fallen ? 0 : (Math.hypot(b.vx, b.vy) * dt) / model.wheelRadius;
         for (const w of model.wheels) w.rotation.z -= turned;
+        model.pose(b.fallen ? 0 : b.lean);
         spray(b, x, y, heading, dt);
         // przy bandzie lecą iskry kurzu, także przy samym dotknięciu
         if (b.scrape > 0 && !b.fallen) dust.emit(x, 0.6, -y, 0, 0, 2);
@@ -101,7 +101,7 @@ export function createView(cfg: Config) {
   };
 
   function addModel(i: number) {
-    const m = createBikeModel(HELMETS[i % HELMETS.length]!);
+    const m = createBikeModel(RIDERS[i % RIDERS.length]!);
     scene.add(m.root);
     return m;
   }

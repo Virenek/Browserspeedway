@@ -46,3 +46,7 @@ MVP gotowe: menu, start spod taśmy, 4 okrążenia, 3 rywali i kolizje, wyniki, 
 Później: sterowanie dotykowe, pełny mecz (15 biegów, 3-2-1-0), zmienna nawierzchnia (`getGrip`).
 
 
+## Zasoby
+`public/models/rider.glb` to ciało z paczki
+[Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) (Quaternius, CC0),
+bez twarzy i tekstur.

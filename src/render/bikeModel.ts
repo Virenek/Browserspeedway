@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { Suit } from '../ui/riders';
+import { createRider } from './rider';
 
 export interface BikeModel {
   root: THREE.Group; // pozycja i kierunek
@@ -7,6 +9,8 @@ export interface BikeModel {
   front: THREE.Group; // kierownica z przednim kołem
   wheels: THREE.Object3D[]; // obracane wokół osi z; puste, dopóki model się nie wczyta
   wheelRadius: number;
+  /** ustawia zawodnika po zmianie pochylenia i skrętu; turn to pochylenie w łuku [rad] */
+  pose(turn: number): void;
 }
 
 let source: Promise<THREE.Group> | undefined;
@@ -22,10 +26,10 @@ const loadBike = () =>
 // pochylenie główki ramy względem pionu
 const RAKE = Math.atan2(0.257, 0.52);
 
-const mat = (color: number) => new THREE.MeshLambertMaterial({ color });
+const mat = (color: string | number) => new THREE.MeshLambertMaterial({ color });
 
-/** Motocykl i zawodnik z prymitywów; oś +x to przód. */
-export function createBikeModel(helmetColor: number): BikeModel {
+/** Motocykl z zawodnikiem; oś +x to przód. */
+export function createBikeModel({ color: helmetColor, suit }: { color: string; suit: Suit }): BikeModel {
   const root = new THREE.Group();
   const lean = new THREE.Group();
   root.add(lean);
@@ -40,7 +44,10 @@ export function createBikeModel(helmetColor: number): BikeModel {
   front.add(frontParts);
   lean.add(head);
 
-  const model: BikeModel = { root, lean, front, wheels: [], wheelRadius: 0.35 };
+  const rider = createRider(helmetColor, suit);
+  lean.add(rider.root);
+  const pose = (turn: number) => rider.pose(lean, frontParts, head.position, turn);
+  const model: BikeModel = { root, lean, front, wheels: [], wheelRadius: 0.35, pose };
   loadBike()
     .then((source) => {
       const parts = source.clone(); // geometria i materiały są wspólne dla wszystkich motocykli
@@ -62,19 +69,6 @@ export function createBikeModel(helmetColor: number): BikeModel {
     return mesh;
   };
 
-  const suit = mat(0x22252c);
-  box(suit, 0.34, 0.6, 0.38, -0.3, 1.12, 0, -0.6); // tułów
-  box(mat(helmetColor), 0.3, 0.3, 0.4, -0.26, 1.16, 0, -0.6); // plastron
-  for (const z of [0.17, -0.17]) {
-    box(suit, 0.46, 0.14, 0.14, -0.2, 0.82, z); // uda
-    box(suit, 0.12, 0.46, 0.12, 0.02, 0.62, z * 1.25, 0.25); // golenie
-  }
-  box(suit, 0.55, 0.1, 0.1, 0.08, 1.17, 0.26, -0.15); // ręce
-  box(suit, 0.55, 0.1, 0.1, 0.08, 1.17, -0.26, -0.15);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), mat(helmetColor));
-  helmet.position.set(0.02, 1.5, 0);
-  lean.add(helmet);
-  box(mat(0x151515), 0.14, 0.1, 0.34, 0.16, 1.51); // gogle
   box(mat(helmetColor), 0.34, 0.24, 0.02, -0.52, 0.72, 0.13); // tablice w kolorze kasku
   box(mat(helmetColor), 0.34, 0.24, 0.02, -0.52, 0.72, -0.13);
 
