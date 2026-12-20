@@ -1,4 +1,5 @@
 import { TRACKS } from '../sim/tracks';
+import { escape } from './escape';
 import { LEVELS } from './riders';
 
 /** Tryby to cztery pola startowe; kolory jak kaski. Na razie gotowy jest tylko pierwszy. */
@@ -29,6 +30,8 @@ export interface MenuView extends Selection {
   track?: number;
   muted: boolean;
   help: boolean;
+  /** null: gość; nick albo „Konto”; brak pola: konta wyłączone */
+  account?: string | null;
 }
 
 const HELP = `
@@ -79,6 +82,7 @@ export function menuHtml(v: MenuView) {
   const ready = canStart(v);
   return `<div class="menu">
     <div class="tools">
+      ${v.account === undefined ? '' : `<button data-account>${v.account === null ? 'Zaloguj przez Google' : escape(v.account)}</button>`}
       <button data-help>Sterowanie</button>
       <button data-sound aria-pressed="${!v.muted}">Dźwięk: ${v.muted ? 'wył.' : 'wł.'}</button>
     </div>

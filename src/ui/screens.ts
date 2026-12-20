@@ -13,7 +13,7 @@ interface Sound {
 }
 
 /** Menu i ekran wyników. Przyciski startu i powrotu wysyłają te same komendy co klawiatura. */
-export function createScreens(onCommand: (c: Command) => void, sound: Sound, level: number) {
+export function createScreens(onCommand: (c: Command) => void, sound: Sound, level: number, onAccount?: () => void) {
   const root = document.getElementById('screen')!;
   const menu: MenuView & { track: number } = { mode: 0, format: 0, track: 0, levels: [level, level], muted: false, help: false };
   let inMenu = false;
@@ -35,6 +35,7 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
     const data = button?.dataset;
     if (!data) return;
     if (data.command) onCommand(data.command as 'go' | 'menu');
+    else if (data.account !== undefined) onAccount?.();
     else if (data.track !== undefined) onCommand({ track: Number(data.track) });
     else if (data.mode !== undefined) pickMode(Number(data.mode));
     else if (data.format !== undefined) {
@@ -87,6 +88,11 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
     }),
     setTrack(next: number) {
       menu.track = next;
+      if (inMenu) drawMenu();
+    },
+    /** Przycisk konta w menu; undefined go chowa. */
+    setAccount(label: string | null | undefined) {
+      menu.account = label;
       if (inMenu) drawMenu();
     },
     setLevel(next: number) {

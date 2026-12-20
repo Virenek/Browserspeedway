@@ -115,7 +115,8 @@ export function createView(cfg: Config) {
 
   function addModel(i: number) {
     const look = cast[i % cast.length]!;
-    const key = `${look.name} ${look.color}`;
+    // kevlar w kluczu: gracz może go zmienić na swoim koncie
+    const key = `${look.name} ${look.color} ${Object.values(look.suit).join(' ')}`;
     let m = built.get(key);
     if (!m) {
       m = createBikeModel({ ...look, env });

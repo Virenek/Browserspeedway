@@ -16,10 +16,12 @@
     "test:browsers": "node scripts/cross-browser.mjs"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "lil-gui": "^0.21.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
     "@types/three": "^0.187.0",
