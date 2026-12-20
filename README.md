@@ -44,3 +44,5 @@ do schowka jako JSON; na stałe wpisuje się je w `src/sim/config.ts`.
 ## Stan
 MVP gotowe: menu, start spod taśmy, 4 okrążenia, 3 rywali i kolizje, wyniki, tor 400 m (14/20 m).
 Później: sterowanie dotykowe, pełny mecz (15 biegów, 3-2-1-0), zmienna nawierzchnia (`getGrip`).
+
+

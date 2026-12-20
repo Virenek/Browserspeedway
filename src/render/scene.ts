@@ -80,6 +80,8 @@ export function createView(cfg: Config) {
         if (!b.fallen && b.wobble > 0) model.lean.rotation.x += Math.sin(b.wobble * 40) * b.wobble * (0.1 + 0.4 * b.shake);
         model.lean.position.y = b.fallen ? 0.22 : 0;
         model.front.rotation.y = b.fallen ? 0 : Math.max(-0.9, Math.min(0.9, b.slip));
+        const turned = b.fallen ? 0 : (Math.hypot(b.vx, b.vy) * dt) / model.wheelRadius;
+        for (const w of model.wheels) w.rotation.z -= turned;
         spray(b, x, y, heading, dt);
         // przy bandzie lecą iskry kurzu, także przy samym dotknięciu
         if (b.scrape > 0 && !b.fallen) dust.emit(x, 0.6, -y, 0, 0, 2);
