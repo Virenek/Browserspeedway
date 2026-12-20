@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ENABLED } from '../src/account/config';
 import { canStart, menuHtml } from '../src/ui/menu';
 
 describe('menu główne', () => {
@@ -7,7 +8,7 @@ describe('menu główne', () => {
     expect(canStart({ mode: 1, format: 0 })).toBe(true);
     expect(canStart({ mode: 0, format: 1 })).toBe(true);
     expect(canStart({ mode: 1, format: 1 })).toBe(false);
-    for (const mode of [2, 3]) expect(canStart({ mode, format: 0 })).toBe(false);
+    for (const mode of [2, 3]) expect(canStart({ mode, format: 0 })).toBe(ENABLED);
   });
 
   it('poziom trudności pojawia się tylko na wybranym polu z botami', () => {

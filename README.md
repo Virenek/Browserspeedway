@@ -9,7 +9,7 @@ npm run build
 
 ## Menu
 Cztery pola startowe to tryby: **Single player** i **Split screen** (gotowe), **Utwórz pokój**
-i **Dołącz kodem** (wkrótce). Pod pierwszym polem jest format: jeden bieg albo pełne zawody.
+i **Dołącz** (lobby gotowe, wyścig online wkrótce). Pod pierwszym polem jest format: jeden bieg albo pełne zawody.
 
 ## Turniej indywidualny
 Na razie w single playerze. 16 zawodników, 20 biegów, punkty 3-2-1-0; każdy jedzie 5 razy
@@ -115,3 +115,11 @@ npm run models:bike
 npm run models:rider
 npm run models:fan    # po models:rider, z gotowego rider.glb
 ```
+
+## Pokoje online
+Utwórz pokój i Dołącz działają bez logowania, jeśli jest `.env` z Supabase. Lobby to Supabase Realtime
+(Presence na kanale `zuzel:KOD`), bez tabel i migracji. Kod ma 5 znaków bez I, L, O, 0, 1. Gospodarz ustawia tor,
+poziom botów i liczbę pól (2–4); jego ustawienia są w jego danych Presence, więc dołączający je widzą.
+Logika w `src/online/room.ts`, sieć w `src/online/lobby.ts`, okno w `src/ui/room.ts`.
+Pokój może być prywatny (tylko kod) albo publiczny: publiczny ogłasza się na kanale `zuzel:publiczne`, a okno „Dołącz” pokazuje te z wolnymi miejscami.
+Sam wyścig online jeszcze nie działa.
