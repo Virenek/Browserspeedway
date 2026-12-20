@@ -51,6 +51,16 @@
 .help h2 { margin: 0; font: 400 40px/1.2 Anton, Impact, sans-serif; text-transform: uppercase; }
 .help button { margin-top: 20px; height: 48px; padding: 0 24px; border: 2px solid #fff; font-weight: 800; }
 
+/* podświetlenie pod myszą; na dotyku pominięte, żeby nie zostawało po tapnięciu */
+@media (hover: hover) {
+  .gate:not(.on):hover { transform: translateY(-8px); border-color: #ffffffa6; filter: brightness(1.12); }
+  .gate.on:hover { filter: brightness(1.08); }
+  .menu button:not(.pick, .start, [aria-pressed='true']):hover,
+  .menu .tools button:hover,
+  .help button:hover { background: #f7d000; color: #141210; }
+  .menu .start:not(:disabled):hover { background: #ffe445; border-color: #fff; }
+}
+
 @media (max-width: 860px) {
   .menu { padding-inline: 16px; }
   .tools { position: static; justify-content: flex-end; }
