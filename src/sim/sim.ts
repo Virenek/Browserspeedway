@@ -13,15 +13,17 @@ export const FIELDS = 4;
 
 export interface Options {
   opponents?: number; // 0..3
+  /** ilu pierwszych zawodników steruje człowiek (split screen: 2) */
+  players?: number;
   /** także zawodnik 0 jedzie sam (testy i pomiary) */
   autopilot?: boolean;
   /** ziarno pól startowych i charakterów rywali; ta sama obsada = te same miejsca */
   lineup?: number;
 }
 
-/** Zawodnicy w polach startowych; taśma jeszcze opuszczona. Zawodnik 0 to gracz. */
+/** Zawodnicy w polach startowych; taśma jeszcze opuszczona. Gracze to pierwsi zawodnicy. */
 export function createState(cfg: Config, seed: number, options: Options = {}): State {
-  const { opponents = FIELDS - 1, autopilot = false, lineup = seed } = options;
+  const { opponents = FIELDS - 1, players = 1, autopilot = false, lineup = seed } = options;
   const draw = { rng: lineup | 0 };
   const state: State = {
     time: 0,
@@ -50,9 +52,10 @@ export function createState(cfg: Config, seed: number, options: Options = {}): S
     const start = pointOnTrack(cfg, -1.4 / length, offset); // tuż przed linią
     const bike = createBike(start.x, start.y, start.heading);
     bike.distance = -1.4;
-    if (i > 0 || autopilot) bike.grip = cfg.ai.levels[cfg.ai.level]!.grip;
+    const bot = i >= players || autopilot;
+    if (bot) bike.grip = cfg.ai.levels[cfg.ai.level]!.grip;
     state.bikes.push(bike);
-    state.drivers.push(i > 0 || autopilot ? createDriver(draw, cfg) : null);
+    state.drivers.push(bot ? createDriver(draw, cfg) : null);
   }
   return state;
 }

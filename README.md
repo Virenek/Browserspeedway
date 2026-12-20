@@ -8,7 +8,7 @@ npm run build
 ```
 
 ## Menu
-Cztery pola startowe to tryby: **Single player** (gotowy), **Split screen**, **Utwórz pokój**
+Cztery pola startowe to tryby: **Single player** i **Split screen** (gotowe), **Utwórz pokój**
 i **Dołącz kodem** (wkrótce). Pod pierwszym polem jest format: jeden bieg albo pełne zawody (wkrótce).
 
 ## Sterowanie
@@ -18,6 +18,16 @@ i **Dołącz kodem** (wkrótce). Pod pierwszym polem jest format: jeden bieg alb
 - **1–3** – poziom trudności (przed startem)
 - **Enter** po upadku lub mecie – od razu wyniki
 - **R** – od nowa, **Esc** – menu, **C** – kamera z trybuny, **P** – panel strojenia
+
+## Split screen
+Dwóch graczy i dwóch rywali, ekran podzielony na pół.
+
+| | start | skręt |
+|---|---|---|
+| lewy (czerwony) | **W** | **A D** |
+| prawy (niebieski) | **Spacja** | **← →** |
+
+Klawisze Enter, R, Esc, C i 1–3 są wspólne.
 
 ## Zasady
 - **Wewnętrzna linia:** oba koła za białą linią to wykluczenie. Wyjątek: wypchnięcie przez rywala albo ominięcie leżącego.

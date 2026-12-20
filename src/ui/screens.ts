@@ -12,9 +12,9 @@ interface Sound {
 }
 
 /** Menu i ekran wyników. Przyciski startu i powrotu wysyłają te same komendy co klawiatura. */
-export function createScreens(onCommand: (c: Command) => void, sound: Sound) {
+export function createScreens(onCommand: (c: Command) => void, sound: Sound, level: number) {
   const root = document.getElementById('screen')!;
-  const menu: MenuView = { mode: 0, format: 0, levels: [1, 1], muted: false, help: false };
+  const menu: MenuView = { mode: 0, format: 0, levels: [level, level], muted: false, help: false };
   let inMenu = false;
 
   const show = (html: string) => {
@@ -38,14 +38,8 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound) {
     else if (data.format !== undefined) {
       menu.format = Number(data.format);
       drawMenu();
-    } else if (data.level !== undefined) {
-      // poziom single playera zna też symulacja; pozostałe tryby na razie tylko go pamiętają
-      if (menu.mode === 0) onCommand({ level: Number(data.level) });
-      else {
-        menu.levels[menu.mode] = Number(data.level);
-        drawMenu();
-      }
-    } else if (data.help !== undefined) {
+    } else if (data.level !== undefined) onCommand({ level: Number(data.level) });
+    else if (data.help !== undefined) {
       menu.help = !menu.help;
       drawMenu();
     } else if (data.sound !== undefined) sound.toggle();
@@ -64,20 +58,26 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound) {
       root.style.display = 'none';
     },
     canStart: () => !menu.help && canStart(menu),
-    menu(level: number) {
+    /** Co wybrano w menu: liczba graczy i poziom rywali tego trybu. */
+    selection: () => ({ players: menu.mode === 1 ? 2 : 1, level: menu.levels[menu.mode] ?? level }),
+    setLevel(next: number) {
+      if (menu.mode < menu.levels.length) menu.levels[menu.mode] = next;
+      if (inMenu) drawMenu();
+    },
+    menu() {
       inMenu = true;
-      menu.levels[0] = level;
       menu.help = false;
       drawMenu();
     },
-    results(state: State) {
+    results(state: State, players: number) {
       inMenu = false;
       const rows = standings(state)
         .map((i, place) => {
           const b = state.bikes[i]!;
           const time = b.finishTime !== null ? `${b.finishTime.toFixed(2)} s` : b.excluded ? 'wykluczony' : b.fallen ? 'upadek' : 'nie ukończył';
           const best = b.lapTimes.length ? `${Math.min(...b.lapTimes).toFixed(2)} s` : '–';
-          return `<tr class="${i === 0 ? 'me' : ''}"><td>${place + 1}</td><td>${dot(i)}${RIDERS[i]!.name}</td><td>${time}</td><td>${best}</td></tr>`;
+          const who = i >= players ? '' : players === 1 ? ' (Ty)' : i === 0 ? ' (lewy)' : ' (prawy)';
+          return `<tr class="${i < players ? 'me' : ''}"><td>${place + 1}</td><td>${dot(i)}${RIDERS[i]!.name}${who}</td><td>${time}</td><td>${best}</td></tr>`;
         })
         .join('');
       show(`<div class="card">

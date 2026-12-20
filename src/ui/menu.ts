@@ -3,7 +3,7 @@ import { LEVELS } from './riders';
 /** Tryby to cztery pola startowe; kolory jak kaski. Na razie gotowy jest tylko pierwszy. */
 export const MODES = [
   { title: 'Single player', desc: 'Ty kontra trzech rywali. 4 okrążenia.', ready: true, levels: true },
-  { title: 'Split screen', desc: 'Dwóch graczy, jeden komputer.', ready: false, levels: true },
+  { title: 'Split screen', desc: 'Dwóch graczy, jeden komputer.', ready: true, levels: true },
   { title: 'Utwórz pokój', desc: 'Zostań gospodarzem i podaj znajomym kod.', ready: false, levels: false },
   { title: 'Dołącz kodem', desc: 'Wpisz kod pokoju i stań pod taśmą.', ready: false, levels: false },
 ];
@@ -35,6 +35,7 @@ const HELP = `
         <dt>Enter</dt><dd>pod taśmę</dd>
         <dt>Spacja</dt><dd>rusz, gdy taśma pójdzie w górę</dd>
         <dt>← →</dt><dd>skręt; im dłużej, tym głębiej (w menu: wybór pola)</dd>
+        <dt>W, A D</dt><dd>split screen: start i skręt lewego gracza (prawy: spacja i strzałki)</dd>
         <dt>1–3</dt><dd>poziom rywali</dd>
         <dt>C</dt><dd>widok z trybuny</dd>
         <dt>R / Esc</dt><dd>od nowa / menu</dd>

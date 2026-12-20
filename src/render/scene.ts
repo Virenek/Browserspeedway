@@ -8,6 +8,12 @@ import { createBikeModel, type BikeModel } from './bikeModel';
 import { createDust } from './dust';
 import { buildTrack } from './trackMesh';
 
+/** Kamera zza pleców. W split screenie połowa ekranu obcina boki, więc stoi dalej i patrzy szerzej. */
+const CHASE = {
+  full: { back: 5.5, height: 2.8, fov: 65 },
+  split: { back: 7, height: 3.4, fov: 75 },
+};
+
 /** Tylko czyta stan symulacji i interpoluje między dwoma krokami. */
 export function createView(cfg: Config) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -31,31 +37,28 @@ export function createView(cfg: Config) {
   scene.add(dust.points);
   const models: BikeModel[] = [];
 
-  const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 900);
-  const resize = () => {
-    renderer.setSize(innerWidth, innerHeight);
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
-  };
+  // po jednej kamerze na gracza
+  const views = [0, 1].map(() => ({ camera: new THREE.PerspectiveCamera(65, 1, 0.1, 900), angle: 0, snap: true }));
+  const resize = () => renderer.setSize(innerWidth, innerHeight);
   addEventListener('resize', resize);
   resize();
 
-  let camAngle = 0;
   let stand = false;
-  let snap = true;
 
   return {
     fromStand: () => stand,
-    /** Dla dźwięku: gdzie stoi kamera i w którą stronę patrzy. */
-    listener() {
-      const dir = camera.getWorldDirection(new THREE.Vector3());
-      return { x: camera.position.x, y: -camera.position.z, heading: Math.atan2(-dir.z, dir.x) };
+    /** Dla dźwięku: gdzie stoją kamery i w którą stronę patrzą. */
+    listeners(players: number) {
+      return views.slice(0, players).map(({ camera }) => {
+        const dir = camera.getWorldDirection(new THREE.Vector3());
+        return { x: camera.position.x, y: -camera.position.z, heading: Math.atan2(-dir.z, dir.x) };
+      });
     },
     toggleCamera() {
       stand = !stand;
     },
     reset() {
-      snap = true;
+      for (const v of views) v.snap = true;
       dust.clear();
     },
     rebuildTrack() {
@@ -64,7 +67,8 @@ export function createView(cfg: Config) {
       track = buildTrack(cfg);
       scene.add(track.group);
     },
-    draw(prev: State, cur: State, alpha: number, dt: number) {
+    /** `players`: 1 = cały ekran, 2 = lewa i prawa połowa. */
+    draw(prev: State, cur: State, alpha: number, dt: number, players: number) {
       cur.bikes.forEach((b, i) => {
         const model = (models[i] ??= addModel(i));
         const p = prev.bikes[i] ?? b;
@@ -83,11 +87,20 @@ export function createView(cfg: Config) {
         spray(b, x, y, heading, dt);
         // przy bandzie lecą iskry kurzu, także przy samym dotknięciu
         if (b.scrape > 0 && !b.fallen) dust.emit(x, 0.6, -y, 0, 0, 2);
-        if (i === 0) follow(b, x, y, heading, dt);
+        if (i < players) follow(views[i]!, b, x, y, heading, dt, players > 1 ? CHASE.split : CHASE.full);
       });
       track.update(cur, dt);
       dust.update(dt);
-      renderer.render(scene, camera);
+      const width = innerWidth / players;
+      renderer.setScissorTest(players > 1);
+      views.slice(0, players).forEach(({ camera }, i) => {
+        renderer.setViewport(i * width, 0, width, innerHeight);
+        renderer.setScissor(i * width, 0, width, innerHeight);
+        camera.aspect = width / innerHeight;
+        camera.fov = (players > 1 ? CHASE.split : CHASE.full).fov;
+        camera.updateProjectionMatrix();
+        renderer.render(scene, camera);
+      });
     },
   };
 
@@ -107,19 +120,20 @@ export function createView(cfg: Config) {
     dust.emit(x - fx * 0.8, 0.15, -(y - fy * 0.8), -fx, fy, amount);
   }
 
-  function follow(b: Bike, x: number, y: number, heading: number, dt: number) {
+  function follow(view: (typeof views)[number], b: Bike, x: number, y: number, heading: number, dt: number, chase: typeof CHASE.full) {
+    const { camera } = view;
     const speed = Math.hypot(b.vx, b.vy);
     // kamera patrzy za kierunkiem jazdy, nie za osią motocykla, żeby uślizg był widoczny
     const target = speed > 3 && !b.fallen ? Math.atan2(b.vy, b.vx) : heading;
-    if (snap) camAngle = heading;
-    else if (!b.fallen) camAngle += wrapAngle(target - camAngle) * Math.min(1, 6 * dt);
-    snap = false;
+    if (view.snap) view.angle = heading;
+    else if (!b.fallen) view.angle += wrapAngle(target - view.angle) * Math.min(1, 6 * dt);
+    view.snap = false;
     if (stand) {
       camera.position.set(0, 16, cfg.track.radius + cfg.track.straightWidth + 26);
       camera.lookAt(x * 0.7, 0, -y * 0.5);
       return;
     }
-    camera.position.set(x - Math.cos(camAngle) * 5.5, 2.8, -(y - Math.sin(camAngle) * 5.5));
-    camera.lookAt(x + Math.cos(camAngle) * 4, 0.8, -(y + Math.sin(camAngle) * 4));
+    camera.position.set(x - Math.cos(view.angle) * chase.back, chase.height, -(y - Math.sin(view.angle) * chase.back));
+    camera.lookAt(x + Math.cos(view.angle) * 4, 0.8, -(y + Math.sin(view.angle) * 4));
   }
 }

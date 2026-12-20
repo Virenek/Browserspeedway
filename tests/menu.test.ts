@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { canStart, menuHtml } from '../src/ui/menu';
 
 describe('menu główne', () => {
-  it('wystartować można tylko jeden bieg w single playerze', () => {
+  it('wystartować można jeden bieg w single playerze i split screenie', () => {
     expect(canStart({ mode: 0, format: 0 })).toBe(true);
+    expect(canStart({ mode: 1, format: 0 })).toBe(true);
     expect(canStart({ mode: 0, format: 1 })).toBe(false);
-    for (const mode of [1, 2, 3]) expect(canStart({ mode, format: 0 })).toBe(false);
+    for (const mode of [2, 3]) expect(canStart({ mode, format: 0 })).toBe(false);
   });
 
   it('poziom trudności pojawia się tylko na wybranym polu z botami', () => {

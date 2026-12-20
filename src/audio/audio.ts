@@ -17,6 +17,8 @@ interface Voice {
   gain: GainNode;
   pan: StereoPannerNode;
   fallen: boolean;
+  /** silnik gracza, a nie rywala */
+  own: boolean;
 }
 
 /**
@@ -109,14 +111,14 @@ export function createAudio() {
     source.start();
   }
 
-  function voice(i: number): Voice {
+  function voice(): Voice {
     const source = loop('engine');
     const gain = ctx!.createGain();
     gain.gain.value = 0;
     const pan = ctx!.createStereoPanner();
-    source.connect(gain).connect(pan).connect(i === 0 ? bus.silnik : bus.rywale);
+    source.connect(gain).connect(pan).connect(bus.rywale);
     source.start(0, Math.random() * source.buffer!.duration); // inaczej cztery pętle grają unisono
-    return { source, gain, pan, fallen: false };
+    return { source, gain, pan, fallen: false, own: false };
   }
 
   /** Cztery silniki pod taśmą z nagrania; po pójściu taśmy przechodzą w silniki z gry. */
@@ -147,7 +149,19 @@ export function createAudio() {
     if (next === 'falseStart') horn();
   }
 
-  function engine(v: Voice, b: Bike, i: number, me: Bike, ear: Listener, live: number) {
+  /** `ears`: kamery graczy; gracz i ma kamerę i. */
+  function engine(v: Voice, b: Bike, i: number, state: State, ears: Listener[], live: number) {
+    const own = i < ears.length;
+    if (own !== v.own) {
+      v.pan.disconnect();
+      v.pan.connect(own ? bus.silnik : bus.rywale);
+      v.own = own;
+    }
+    // rywala słychać z bliższej kamery
+    const near = (l: Listener) => Math.hypot(b.x - l.x, b.y - l.y);
+    const k = own ? i : ears.reduce((best, l, n) => (near(l) < near(ears[best]!) ? n : best), 0);
+    const ear = ears[k]!;
+    const me = state.bikes[k]!;
     const now = ctx!.currentTime;
     const speed = speedOf(b);
     // obroty: rosną z prędkością, buksujące w ślizgu koło dodaje; bez gazu wolne obroty
@@ -156,7 +170,7 @@ export function createAudio() {
     const dx = b.x - ear.x;
     const dy = b.y - ear.y;
     const dist = Math.hypot(dx, dy);
-    if (i > 0) {
+    if (!own) {
       level *= 1 / (1 + (dist / 9) ** 2);
       // Doppler względem gracza: zbliżający się brzmi wyżej
       const closing = -((b.vx - me.vx) * dx + (b.vy - me.vy) * dy) / Math.max(dist, 1);
@@ -169,7 +183,9 @@ export function createAudio() {
     v.source.playbackRate.setTargetAtTime(rate, now, 0.08);
     v.gain.gain.setTargetAtTime(level * live, now, 0.08);
     const side = Math.sin(wrapAngle(Math.atan2(dy, dx) - ear.heading)); // dodatnie = po lewej
-    v.pan.pan.setTargetAtTime(i === 0 ? 0 : clamp(-side, -1, 1) * 0.8, now, 0.05);
+    // w split screenie silnik gracza gra po stronie jego połowy ekranu
+    const stereo = own ? (ears.length > 1 ? (i === 0 ? -0.6 : 0.6) : 0) : clamp(-side, -1, 1) * 0.8;
+    v.pan.pan.setTargetAtTime(stereo, now, 0.05);
   }
 
   addEventListener('keydown', (e) => {
@@ -185,7 +201,7 @@ export function createAudio() {
     muted: () => muted,
     onChange: (listener: () => void) => void listeners.push(listener),
     /** Wołane co klatkę; `heat` mówi, czy trwa bieg (w menu i przy wynikach silniki milczą). */
-    update(heat: boolean, state: State, ear: Listener) {
+    update(heat: boolean, state: State, ears: Listener[]) {
       if (!ready || !ctx) return;
       const now = ctx.currentTime;
       for (const key of Object.keys(volume) as (keyof typeof volume)[]) bus[key].gain.value = volume[key];
@@ -201,7 +217,7 @@ export function createAudio() {
       }
       inHeat = heat;
 
-      const done = heat && state.bikes[0]!.finishTime !== null;
+      const done = heat && state.bikes.slice(0, ears.length).some((b) => b.finishTime !== null);
       if (done && !finished) {
         horn();
         horn();
@@ -216,7 +232,7 @@ export function createAudio() {
       // silniki z gry wchodzą, gdy cichnie nagranie startu
       const racing = heat && (state.phase === 'racing' || state.phase === 'finished');
       const live = racing ? clamp((now - goAt - 1) / 2, 0, 1) : 0;
-      state.bikes.forEach((b, i) => engine((voices[i] ??= voice(i)), b, i, state.bikes[0]!, ear, live));
+      state.bikes.forEach((b, i) => engine((voices[i] ??= voice()), b, i, state, ears, live));
     },
   };
 }

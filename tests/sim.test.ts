@@ -353,3 +353,19 @@ describe('wewnętrzna linia', () => {
     expect(at(-0.6, { pushed: 0.5 })).toBe(false);
   });
 });
+
+describe('split screen', () => {
+  const cfg = defaultConfig();
+
+  it('dwóch pierwszych to gracze, reszta to rywale', () => {
+    const state = createState(cfg, 1, { players: 2 });
+    expect(state.drivers.map((d) => d === null)).toEqual([true, true, false, false]);
+  });
+
+  it('falstart drugiego gracza wskazuje na niego', () => {
+    const state = createState(cfg, 1, { players: 2 });
+    step(state, [{ throttle: 0, steer: 0 }, { throttle: 1, steer: 0 }], cfg);
+    expect(state.phase).toBe('falseStart');
+    expect(state.offender).toBe(1);
+  });
+});

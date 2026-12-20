@@ -9,21 +9,31 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #8fb4d6; font-family: system-ui, sans-serif; }
       canvas { display: block; }
-      #hud { position: fixed; inset: 0; color: #fff; pointer-events: none; font-variant-numeric: tabular-nums; display: none; }
-      #hud > * { position: absolute; }
+      #hud { position: fixed; inset: 0; display: none; pointer-events: none; color: #fff; font-variant-numeric: tabular-nums; }
+      .pane { position: absolute; top: 0; bottom: 0; left: 0; right: 0; }
+      .pane > * { position: absolute; }
       .box { background: #10151fb8; border-radius: 10px; padding: 10px 14px; }
-      #stats { left: 14px; top: 14px; display: flex; flex-direction: column; min-width: 150px; font-size: 16px; line-height: 1.45; }
-      #stats b { font-size: 44px; line-height: 1; margin-bottom: 4px; }
-      #stats small, #speed small { font-size: 0.45em; font-weight: 500; opacity: 0.75; }
-      #order { left: 14px; top: 170px; margin: 0; padding-left: 34px; font-size: 14px; line-height: 1.7; min-width: 190px; }
-      #order em { float: right; margin-left: 14px; font-style: normal; }
-      #radar { left: 0; right: 0; bottom: 48px; height: 60px; }
-      #radar div { position: absolute; bottom: 0; text-align: center; font-size: 34px; line-height: 1; text-shadow: 0 0 3px #000, 0 0 6px #000; }
-      #radar span { display: block; color: #fff; font-size: 12px; font-weight: 700; }
-      #speed { right: 16px; bottom: 14px; font-size: 40px; font-weight: 800; }
-      #msg { white-space: pre; left: 0; right: 0; top: 11%; text-align: center; font-size: 30px; font-weight: 700; text-shadow: 0 1px 4px #000; }
-      #gauge { left: 50%; bottom: 22px; width: 260px; height: 12px; margin-left: -130px; border: 2px solid #fff; border-radius: 8px; overflow: hidden; background: #0005; }
-      #gauge i { display: block; height: 100%; width: 0; }
+      .stats { left: 14px; top: 14px; display: flex; flex-direction: column; min-width: 150px; font-size: 16px; line-height: 1.45; }
+      .stats b { font-size: 44px; line-height: 1; margin-bottom: 4px; }
+      .stats small, .speed small { font-size: 0.45em; font-weight: 500; opacity: 0.75; }
+      .order { left: 14px; top: 170px; margin: 0; padding-left: 34px; font-size: 14px; line-height: 1.7; min-width: 190px; }
+      .order em { float: right; margin-left: 14px; font-style: normal; }
+      .radar { left: 0; right: 0; bottom: 48px; height: 60px; }
+      .radar div { position: absolute; bottom: 0; text-align: center; font-size: 34px; line-height: 1; text-shadow: 0 0 3px #000, 0 0 6px #000; }
+      .radar span { display: block; color: #fff; font-size: 12px; font-weight: 700; }
+      .speed { right: 16px; bottom: 14px; font-size: 40px; font-weight: 800; }
+      .msg { white-space: pre-line; left: 0; right: 0; top: 11%; text-align: center; font-size: 30px; font-weight: 700; text-shadow: 0 1px 4px #000; }
+      .gauge { left: 50%; bottom: 22px; width: 260px; height: 12px; margin-left: -130px; border: 2px solid #fff; border-radius: 8px; overflow: hidden; background: #0005; }
+      .gauge i { display: block; height: 100%; width: 0; }
+      /* split screen: dwie połowy, kolejność w prawym górnym rogu, żeby środek był wolny */
+      .split .pane { right: 50%; }
+      .split .pane + .pane { left: 50%; right: 0; border-left: 4px solid #141210; }
+      .split .stats { min-width: 120px; font-size: 14px; }
+      .split .stats b { font-size: 34px; }
+      .split .order { left: auto; right: 14px; top: 14px; min-width: 150px; font-size: 13px; }
+      .split .msg { top: 30%; padding: 0 12px; font-size: 22px; }
+      .split .speed { font-size: 28px; }
+      .split .gauge { width: 34%; margin-left: -17%; }
       .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; border: 1px solid #fff8; }
       #screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0b0f1766; color: #fff; }
       .card { background: #10151fee; border-radius: 16px; padding: 24px 32px; text-align: center; max-height: 92vh; overflow: auto; }
@@ -40,14 +50,7 @@
     </style>
   </head>
   <body>
-    <div id="hud">
-      <div class="box" id="stats"></div>
-      <ol class="box" id="order"></ol>
-      <div class="box" id="speed"></div>
-      <div id="msg"></div>
-      <div id="radar"></div>
-      <div id="gauge"><i></i></div>
-    </div>
+    <div id="hud"></div>
     <div id="screen"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

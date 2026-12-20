@@ -1,4 +1,4 @@
-import { speedOf } from '../sim/bike';
+import { isOut, speedOf } from '../sim/bike';
 import type { Config } from '../sim/config';
 import { lapsDone } from '../sim/laps';
 import { rad } from '../sim/math';
@@ -7,16 +7,48 @@ import type { State } from '../sim/types';
 import { chasers, createGaps } from './gaps';
 import { dot, RIDERS } from './riders';
 
+const PANE = `<div class="box stats"></div><ol class="box order"></ol><div class="box speed"></div>
+<div class="msg"></div><div class="radar"></div><div class="gauge"><i></i></div>`;
+
+/** Jeden HUD na cały ekran albo po jednym na każdą połowę. */
 export function createHud() {
   const root = document.getElementById('hud')!;
-  const stats = document.getElementById('stats')!;
-  const order = document.getElementById('order')!;
-  const speed = document.getElementById('speed')!;
-  const msg = document.getElementById('msg')!;
-  const bar = document.querySelector<HTMLElement>('#gauge i')!;
-  const radar = document.getElementById('radar')!;
+  let panes: ReturnType<typeof createPane>[] = [];
+
+  return {
+    visible(on: boolean) {
+      root.style.display = on ? 'block' : 'none';
+    },
+    split(players: number) {
+      if (panes.length === players) return;
+      root.replaceChildren();
+      root.classList.toggle('split', players > 1);
+      panes = Array.from({ length: players }, (_, me) => createPane(root, me, players));
+    },
+    update(state: State, cfg: Config, behind: boolean) {
+      for (const pane of panes) pane.update(state, cfg, behind);
+    },
+  };
+}
+
+/** HUD zawodnika `me`. */
+function createPane(parent: HTMLElement, me: number, players: number) {
+  const root = document.createElement('div');
+  root.className = 'pane';
+  root.innerHTML = PANE;
+  parent.append(root);
+  const part = (name: string) => root.querySelector<HTMLElement>(name)!;
+  const stats = part('.stats');
+  const order = part('.order');
+  const speed = part('.speed');
+  const msg = part('.msg');
+  const bar = part('.gauge i');
+  const radar = part('.radar');
   const gaps = createGaps();
   let shownOrder = '';
+  // lewy gracz w split screenie ma W, pozostali spację
+  const left = players > 1 && me === 0;
+  const startKey = left ? 'W' : 'Spacja';
   // strzałka na zawodnika, w jego kolorze
   const arrows = RIDERS.map((rider) => {
     const el = document.createElement('div');
@@ -27,35 +59,39 @@ export function createHud() {
 
   /** ▲ rywal przede mną, ▼ za mną */
   function gapText(state: State, i: number): string {
-    if (i === 0) return '';
+    if (i === me) return '';
     if (state.bikes[i]!.fallen) return '✕';
     if (state.bikes[i]!.excluded) return 'W';
-    const gap = gaps.to(state, i);
+    const gap = gaps.to(state, i, me);
     return gap === null ? '' : `${gap >= 0 ? '▲' : '▼'} ${Math.abs(gap).toFixed(1)} s`;
   }
 
   function message(state: State): string {
-    const b = state.bikes[0]!;
-    if (state.phase === 'falseStart') return 'Falstart! Powtórka startu';
+    const b = state.bikes[me]!;
+    // wyniki od razu dopiero wtedy, gdy żaden gracz już nie jedzie
+    const allDone = state.bikes.slice(0, players).every((o) => isOut(o) || o.finishTime !== null);
+    const skip = allDone ? '\nEnter: wyniki · R: od nowa' : '';
+    if (state.phase === 'falseStart') {
+      const who = players > 1 ? `\n${state.offender === me ? 'Twój' : RIDERS[state.offender!]!.name}` : '';
+      return `Falstart! Powtórka startu${who}`;
+    }
     if (state.phase === 'finished') return b.finishTime !== null ? 'Meta!' : 'Koniec biegu';
-    if (b.finishTime !== null) return 'Meta! Czekamy na resztę · Enter: wyniki';
-    if (b.excluded) return 'Wykluczenie! Przekroczona wewnętrzna linia\nEnter: wyniki · R: od nowa';
-    if (b.fallen) return 'Upadek! Enter: wyniki · R: od nowa';
-    if (state.phase === 'ready') return 'Przygotuj się';
-    if (state.phase === 'set') return 'Czekaj na taśmę…';
+    if (b.finishTime !== null) return `Meta!${skip || ' Czekamy na resztę'}`;
+    if (b.excluded) return `Wykluczenie! Przekroczona wewnętrzna linia${skip}`;
+    if (b.fallen) return `Upadek!${skip}`;
+    const keys = players > 1 ? `\n${startKey}: start · ${left ? 'A D' : '← →'}: skręt` : '';
+    if (state.phase === 'ready') return `Przygotuj się${keys}`;
+    if (state.phase === 'set') return `Czekaj na taśmę…${keys}`;
     if (b.wobble > 0) return b.hitFence ? 'Uderzenie w bandę!' : 'Kontakt!';
     if (b.scrape > 0) return 'Otarcie o bandę';
-    return b.throttle < 0.05 ? 'Spacja!' : '';
+    return b.throttle < 0.05 ? `${startKey}!` : '';
   }
 
   return {
-    visible(on: boolean) {
-      root.style.display = on ? 'block' : 'none';
-    },
     /** `behind`: czy pokazywać strzałki (tylko w kamerze zza pleców). */
     update(state: State, cfg: Config, behind: boolean) {
       gaps.update(state);
-      const near = behind && state.phase === 'racing' ? chasers(state) : [];
+      const near = behind && state.phase === 'racing' ? chasers(state, 15, me) : [];
       arrows.forEach((el, i) => {
         const c = near.find((n) => n.rider === i);
         el.style.display = c ? 'block' : 'none';
@@ -66,17 +102,17 @@ export function createHud() {
         el.style.opacity = `${0.55 + closeness * 0.45}`;
         el.innerHTML = `▼<span>${c.distance.toFixed(0)} m</span>`;
       });
-      const b = state.bikes[0]!;
+      const b = state.bikes[me]!;
       const places = standings(state);
       const lap = Math.min(lapsDone(b) + 1, cfg.race.laps);
       const last = b.lapTimes[b.lapTimes.length - 1];
       stats.innerHTML =
-        `<b>${places.indexOf(0) + 1}<small>/${state.bikes.length}</small></b>` +
+        `<b>${places.indexOf(me) + 1}<small>/${state.bikes.length}</small></b>` +
         `<span>Okrążenie ${lap}/${cfg.race.laps}</span>` +
         `<span>${(b.finishTime ?? raceTime(state)).toFixed(1)} s</span>` +
         (last ? `<span>ostatnie ${last.toFixed(2)} s</span>` : '');
       const html = places
-        .map((i) => `<li>${dot(i)}${RIDERS[i]!.name}<em>${gapText(state, i)}</em></li>`)
+        .map((i) => `<li>${dot(i)}${RIDERS[i]!.name}${i === me ? ' (Ty)' : ''}<em>${gapText(state, i)}</em></li>`)
         .join('');
       if (html !== shownOrder) order.innerHTML = shownOrder = html;
       speed.innerHTML = `${(speedOf(b) * 3.6).toFixed(0)}<small> km/h</small>`;

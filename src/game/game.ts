@@ -23,6 +23,7 @@ export function startGame() {
   const audio = createAudio();
 
   let mode: Mode = 'menu';
+  let players = 1; // 2 = split screen
   let state: State;
   let prev: State;
   let seed = Date.now() | 0; // ziarno wybiera gra, symulacja sama nic nie losuje
@@ -31,7 +32,7 @@ export function startGame() {
 
   const restart = () => {
     seed = (seed + 1) | 0;
-    state = createState(cfg, seed, { lineup });
+    state = createState(cfg, seed, { lineup, players });
     prev = structuredClone(state);
     waited = 0;
     controls.reset();
@@ -41,14 +42,15 @@ export function startGame() {
   const enter = (next: Mode) => {
     mode = next;
     hud.visible(next === 'heat');
-    if (next === 'menu') screens.menu(cfg.ai.level);
-    else if (next === 'results') screens.results(state);
+    hud.split(players);
+    if (next === 'menu') screens.menu();
+    else if (next === 'results') screens.results(state, players);
     else screens.hide();
   };
 
   /** Po upadku lub mecie nie trzeba oglądać reszty: dolicz bieg od razu. */
   const finishNow = () => {
-    while (state.phase === 'racing') step(state, [{ throttle: 0, steer: 0 }], cfg);
+    while (state.phase === 'racing') step(state, [], cfg); // gracze już nie jadą
     prev = structuredClone(state);
     enter('results');
   };
@@ -57,7 +59,8 @@ export function startGame() {
     if (c === 'camera') return view.toggleCamera();
     if (typeof c === 'object') {
       if (mode === 'heat') return; // poziom wybiera się przed biegiem
-      cfg.ai.level = c.level;
+      screens.setLevel(c.level);
+      if (mode === 'menu') return;
       restart();
       return enter('menu');
     }
@@ -71,21 +74,24 @@ export function startGame() {
       return enter('heat');
     }
     if (mode === 'menu') {
-      if (screens.canStart()) enter('heat'); // z polami, które już widać
-      return;
+      if (!screens.canStart()) return;
+      const chosen = screens.selection();
+      players = chosen.players;
+      cfg.ai.level = chosen.level;
+      restart(); // to samo ziarno obsady, więc pola zostają te, które już widać
+      return enter('heat');
     }
     if (mode === 'results') {
       lineup = (lineup + 1) | 0;
       restart();
       return enter('heat');
     }
-    const me = state.bikes[0]!;
-    if (state.phase === 'finished' || (state.phase === 'racing' && (isOut(me) || me.finishTime !== null)))
-      finishNow();
+    const done = state.bikes.slice(0, players).every((b) => isOut(b) || b.finishTime !== null);
+    if (state.phase === 'finished' || (state.phase === 'racing' && done)) finishNow();
   }
 
   const controls = createKeyboard(command);
-  const screens = createScreens(command, audio);
+  const screens = createScreens(command, audio, cfg.ai.level);
   createPanel(cfg, () => view.rebuildTrack(), audio.volume);
   restart();
   enter('menu');
@@ -103,12 +109,13 @@ export function startGame() {
         continue;
       }
       prev = structuredClone(state);
-      step(state, [controls.sample()], cfg);
+      step(state, controls.forPlayers(players).map((c) => c.sample()), cfg);
       if (state.phase === 'falseStart' && (waited += DT) > FALSE_START_PAUSE) restart();
       else if (mode === 'heat' && state.phase === 'finished' && (waited += DT) > RESULTS_DELAY) enter('results');
     }
-    view.draw(prev, state, pending / DT, dt);
-    audio.update(mode === 'heat', state, view.listener());
+    const views = mode === 'menu' ? 1 : players;
+    view.draw(prev, state, pending / DT, dt, views);
+    audio.update(mode === 'heat', state, view.listeners(views));
     if (mode === 'heat') hud.update(state, cfg, !view.fromStand());
     requestAnimationFrame(frame);
   };
