@@ -40,6 +40,8 @@
 .soon b { margin-right: 8px; }
 .soon em { padding: 1px 8px; background: #f7d000; color: #141210; font-size: 13px; font-style: normal; font-weight: 800; text-transform: uppercase; }
 .soon span { display: block; font-size: 14px; }
+.privacy { align-self: center; flex-shrink: 0; margin-top: 8px; color: inherit; font-size: 14px; font-weight: 600; }
+.menu > .privacy { margin-top: auto; padding-top: 8px; }
 .panel .note { margin: -1.5vh 0 0 176px; font-size: 17px; font-weight: 600; opacity: 0.85; }
 .players { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 16px 20px; background: #141210; border-left: 16px solid; font-weight: 600; }

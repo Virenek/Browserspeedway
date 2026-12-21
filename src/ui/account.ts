@@ -33,7 +33,8 @@ const previewHtml = (nick: string, suit: Suit) => `<svg width="240" height="260"
 
 const screen = (body: string) => `<form>
   <button type="button" class="back" data-close>‹ Wstecz (Esc)</button>
-  <div class="panel"><h2 class="yellow">Profil</h2>${body}</div>
+  <div class="panel"><h2 class="yellow">Profil</h2>${body}
+    <a class="privacy" href="prywatnosc.html" target="_blank">Polityka prywatności</a></div>
 </form>`;
 
 /** Gość (null) widzi tylko zaproszenie do logowania. */

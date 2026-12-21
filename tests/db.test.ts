@@ -76,6 +76,16 @@ describe('zapisy i analityka', () => {
   });
 });
 
+describe('przechowywanie statystyk', () => {
+  it('starsze niż 12 miesięcy znikają przy kolejnym zdarzeniu od gracza', async () => {
+    await db.exec(`insert into events (at, type, days) values (now() - interval '11 months', 'start', 1)`);
+    await db.exec(`insert into events (at, type, days) values (now() - interval '13 months', 'finish', 2)`);
+    await as(null, `insert into events (type, days) values ('visit', 3)`);
+    const left = await db.query<{ days: number }>('select days from events where days > 0 order by days');
+    expect(left.rows.map((r) => r.days)).toEqual([1, 3]);
+  });
+});
+
 describe('usunięcie konta', () => {
   it('kasuje tylko własne konto razem z danymi', async () => {
     await expect(as(null, 'select delete_account()')).rejects.toThrow(/permission denied/);

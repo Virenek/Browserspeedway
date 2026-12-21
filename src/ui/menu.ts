@@ -74,7 +74,8 @@ function home(v: MenuView) {
     <div class="field">
       <div class="tape" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="gates">${TILES.map((_, i) => tile(v, i)).join('')}</div>
-    </div>`;
+    </div>
+    <a class="privacy" href="prywatnosc.html" target="_blank">Polityka prywatności</a>`;
 }
 
 const keys = (side: string, who: string, start: string, turn: string) =>
