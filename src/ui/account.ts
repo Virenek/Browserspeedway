@@ -4,6 +4,7 @@ import { DEFAULT_SUIT, NICK, PATTERNS, type Profile } from '../account/profile';
 import type { Suit } from './riders';
 import './account.css';
 import { escape } from './escape';
+import { soonHtml } from './soon';
 
 interface Actions {
   signIn(): Promise<void>;
@@ -40,7 +41,8 @@ export function accountHtml(a: Account | null) {
   if (!a)
     return screen(`<p>Zaloguj się, żeby ustawić nick, kraj i kevlar. Turniej zapisze się na koncie.</p>
       <button type="button" class="google" data-signin>Zaloguj przez Google</button>
-      <p>Grać można też bez logowania.</p>`);
+      <p>Grać można też bez logowania.</p>
+      ${soonHtml('livery')}`);
   const suit = a.profile?.suit ?? DEFAULT_SUIT;
   const names = new Intl.DisplayNames(['pl'], { type: 'region' });
   const countries = COUNTRIES.map(
@@ -63,6 +65,7 @@ export function accountHtml(a: Account | null) {
       </div>
       <div class="preview">${previewHtml(nick, suit)}</div>
     </div>
+    ${soonHtml('livery')}
     <div class="account-foot"><span>${escape(a.email)}</span>
       <span><button type="button" data-signout>Wyloguj</button> <button type="button" class="link" data-delete>Usuń konto</button></span>
     </div>`);

@@ -22,3 +22,13 @@ describe('menu główne', () => {
     }
   });
 });
+
+describe('zapowiedzi Premium', () => {
+  it('ranking i duch są „Wkrótce” tylko w grze samemu, a pełne zawody zostają grywalne', () => {
+    const solo = menuHtml({ ...view, view: 'solo' });
+    expect(solo.match(/>Wkrótce</g)).toHaveLength(2);
+    expect(solo).toContain('data-format="1"');
+    expect(solo).not.toContain('disabled');
+    expect(menuHtml({ ...view, view: 'duo' })).not.toContain('Wkrótce');
+  });
+});

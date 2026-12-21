@@ -7,6 +7,7 @@ import { standings } from '../sim/sim';
 import type { State } from '../sim/types';
 import { TRACKS } from '../sim/tracks';
 import { escape } from './escape';
+import { soonHtml } from './soon';
 import './account.css';
 
 const NICK_KEY = 'zuzel.nick';
@@ -78,6 +79,7 @@ export function entryHtml(nick: string) {
         <button class="primary" name="action" value="create">Utwórz pokój</button>
       </section>
     </div>
+    ${soonHtml('onlineCup')}
     <output></output>`,
   );
 }

@@ -2,6 +2,7 @@ import { ENABLED } from '../account/config';
 import { TRACKS } from '../sim/tracks';
 import { escape } from './escape';
 import { LEVELS } from './riders';
+import { soonHtml } from './soon';
 
 /** Start to cztery kafelki w kolorach kasków. Sam i We dwóch mają własny ekran, reszta otwiera swoje okno. */
 export const TILES = [
@@ -92,6 +93,7 @@ function setup(v: MenuView) {
       ${seg('Rywale', 'level', LEVELS, v.levels[duo ? 1 : 0]!)}
       ${seg('Tor', 'track', tracks, v.track ?? 0)}
       <button class="start" data-command="go"><span>Pod taśmę</span><kbd>Enter ↵</kbd></button>
+      ${duo ? '' : soonHtml('ranking', 'ghost')}
     </div>`;
 }
 

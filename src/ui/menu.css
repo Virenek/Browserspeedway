@@ -35,6 +35,11 @@
 .menu .seg button { min-height: 52px; padding: 0 16px; border: 2px solid #fff; font-size: 16px; font-weight: 800; }
 .menu .seg button[aria-pressed='true'] { background: #fff; color: #141210; }
 .seg small { margin-left: 8px; font-size: 12px; font-weight: 600; opacity: 0.75; }
+.soon { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.soon li { flex: 1 1 280px; padding: 10px 14px; border: 2px dashed currentColor; opacity: 0.75; }
+.soon b { margin-right: 8px; }
+.soon em { padding: 1px 8px; background: #f7d000; color: #141210; font-size: 13px; font-style: normal; font-weight: 800; text-transform: uppercase; }
+.soon span { display: block; font-size: 14px; }
 .panel .note { margin: -1.5vh 0 0 176px; font-size: 17px; font-weight: 600; opacity: 0.85; }
 .players { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding: 16px 20px; background: #141210; border-left: 16px solid; font-weight: 600; }
