@@ -47,11 +47,12 @@ describe('profil', () => {
   });
 });
 
-describe('przycisk konta', () => {
-  const view = { mode: 0, format: 0, levels: [1, 1], muted: false, help: false };
-  it('znika bez konfiguracji, a nick jest tekstem', () => {
-    expect(menuHtml(view)).not.toContain('data-account');
-    expect(menuHtml({ ...view, account: null })).toContain('Zaloguj przez Google');
+describe('kafelek Profil', () => {
+  const view = { view: 'home' as const, tile: 0, format: 0, levels: [1, 1], muted: false, help: false };
+  const profileTile = (html: string) => html.match(/<button[^>]*data-tile="3"[^>]*>/)![0];
+  it('jest wyłączony bez konfiguracji, a nick jest tekstem', () => {
+    expect(profileTile(menuHtml(view))).toContain('disabled');
+    expect(profileTile(menuHtml({ ...view, account: null }))).not.toContain('disabled');
     expect(menuHtml({ ...view, account: '<b>' })).not.toContain('<b>');
   });
 });

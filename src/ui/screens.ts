@@ -1,8 +1,9 @@
+import { ENABLED } from '../account/config';
 import type { Command } from '../input/keyboard';
 import { standings } from '../sim/sim';
 import type { State } from '../sim/types';
 import { TRACKS } from '../sim/tracks';
-import { canStart, menuHtml, MODES, type MenuView } from './menu';
+import { menuHtml, TILES, type MenuView } from './menu';
 import './menu.css';
 import { dot, RIDERS } from './riders';
 
@@ -13,9 +14,9 @@ interface Sound {
 }
 
 /** Menu i ekran wyników. Przyciski startu i powrotu wysyłają te same komendy co klawiatura. */
-export function createScreens(onCommand: (c: Command) => void, sound: Sound, level: number, onAccount?: () => void) {
+export function createScreens(onCommand: (c: Command) => void, sound: Sound, level: number, open: { online(): void; profile(): void }) {
   const root = document.getElementById('screen')!;
-  const menu: MenuView & { track: number } = { mode: 0, format: 0, track: 0, levels: [level, level], muted: false, help: false };
+  const menu: MenuView & { track: number } = { view: 'home', tile: 0, format: 0, track: 0, levels: [level, level], muted: false, help: false };
   let inMenu = false;
 
   const show = (html: string) => {
@@ -23,8 +24,21 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
     root.style.display = 'flex';
   };
   const drawMenu = () => show(menuHtml({ ...menu, muted: sound.muted() }));
-  const pickMode = (mode: number) => {
-    menu.mode = (mode + MODES.length) % MODES.length;
+  const pickTile = (tile: number) => {
+    menu.tile = (tile + TILES.length) % TILES.length;
+    drawMenu();
+  };
+  /** Kafelek: dwa pierwsze to ekrany menu, dwa następne mają własne okna. */
+  const enterTile = (tile: number) => {
+    pickTile(tile);
+    if (menu.tile === 2) return ENABLED ? open.online() : undefined;
+    if (menu.tile === 3) return menu.account === undefined ? undefined : open.profile();
+    menu.view = menu.tile === 1 ? 'duo' : 'solo';
+    drawMenu();
+  };
+  const back = () => {
+    if (menu.help) menu.help = false;
+    else menu.view = 'home';
     drawMenu();
   };
 
@@ -35,9 +49,9 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
     const data = button?.dataset;
     if (!data) return;
     if (data.command) onCommand(data.command as 'go' | 'menu');
-    else if (data.account !== undefined) onAccount?.();
+    else if (data.back !== undefined) back();
     else if (data.track !== undefined) onCommand({ track: Number(data.track) });
-    else if (data.mode !== undefined) pickMode(Number(data.mode));
+    else if (data.tile !== undefined) enterTile(Number(data.tile));
     else if (data.format !== undefined) {
       menu.format = Number(data.format);
       drawMenu();
@@ -56,13 +70,13 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
     }
   });
   addEventListener('keydown', (e) => {
-    if (inMenu && !menu.help && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+    if (inMenu && !menu.help && menu.view !== 'home' && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
       e.preventDefault();
       const step = e.code === 'ArrowUp' ? -1 : 1;
       return onCommand({ track: (menu.track + step + TRACKS.length) % TRACKS.length });
     }
-    if (!inMenu || menu.help || (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight')) return;
-    pickMode(menu.mode + (e.code === 'ArrowLeft' ? -1 : 1));
+    if (!inMenu || menu.help || menu.view !== 'home' || (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight')) return;
+    pickTile(menu.tile + (e.code === 'ArrowLeft' ? -1 : 1));
   });
   sound.onChange(() => {
     if (inMenu) drawMenu();
@@ -78,26 +92,34 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
       inMenu = false;
       root.style.display = 'none';
     },
-    canStart: () => !menu.help && canStart(menu),
-    /** Co wybrano w menu: liczba graczy i poziom rywali tego trybu. */
-    selection: () => ({
-      mode: menu.mode,
-      players: menu.mode === 1 ? 2 : 1,
-      level: menu.levels[menu.mode] ?? level,
-      track: menu.track,
-      tournament: menu.format === 1,
-    }),
+    /** Enter w menu: na starcie otwiera kafelek (null), na ekranie ustawień zwraca, co pojechać. */
+    go() {
+      if (menu.help) return null;
+      if (menu.view === 'home') {
+        enterTile(menu.tile);
+        return null;
+      }
+      const duo = menu.view === 'duo';
+      return {
+        players: duo ? 2 : 1,
+        level: menu.levels[duo ? 1 : 0] ?? level,
+        track: menu.track,
+        tournament: !duo && menu.format === 1,
+      };
+    },
+    /** Esc w menu: zamyka pomoc albo wraca na start. */
+    back,
     setTrack(next: number) {
       menu.track = next;
       if (inMenu) drawMenu();
     },
-    /** Przycisk konta w menu; undefined go chowa. */
+    /** Stan konta na kafelku Profil; undefined go wyłącza. */
     setAccount(label: string | null | undefined) {
       menu.account = label;
       if (inMenu) drawMenu();
     },
     setLevel(next: number) {
-      if (menu.mode < menu.levels.length) menu.levels[menu.mode] = next;
+      if (menu.view !== 'home') menu.levels[menu.view === 'duo' ? 1 : 0] = next;
       if (inMenu) drawMenu();
     },
     menu() {

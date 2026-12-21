@@ -306,6 +306,7 @@ export function startGame() {
       return enter('menu');
     }
     if (c === 'menu') {
+      if (mode === 'menu') return screens.back();
       leaveTournament();
       restart();
       return enter('menu');
@@ -316,9 +317,8 @@ export function startGame() {
       return enter('heat');
     }
     if (mode === 'menu') {
-      if (!screens.canStart()) return;
-      const chosen = screens.selection();
-      if (chosen.mode >= 2) return rooms.open(chosen.mode === 3);
+      const chosen = screens.go();
+      if (!chosen) return;
       players = chosen.players;
       cfg.ai.level = chosen.level;
       if (chosen.tournament) return openTournament(chosen.level, chosen.track);
@@ -342,9 +342,9 @@ export function startGame() {
 
   const controls = createKeyboard(command);
   let signedIn: Account | null = null;
-  const screens = createScreens(command, audio, cfg.ai.level, () => {
-    if (signedIn) dialog.open(signedIn);
-    else void accounts.signIn();
+  const screens = createScreens(command, audio, cfg.ai.level, {
+    online: () => rooms.open(),
+    profile: () => profile.open(signedIn),
   });
   const accounts = createAccount({
     idle: () => mode === 'menu',
@@ -355,7 +355,7 @@ export function startGame() {
       view.setCast(current?.setup.cast ?? RIDERS);
     },
   });
-  const dialog = createAccountDialog(accounts);
+  const profile = createAccountDialog(accounts);
   const rooms = createRoomDialog(
     () => signedIn?.profile?.nick,
     () => ({ track, level: cfg.ai.level }),

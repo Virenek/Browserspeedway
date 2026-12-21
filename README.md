@@ -8,8 +8,9 @@ npm run build
 ```
 
 ## Menu
-Cztery pola startowe to tryby: **Single player** i **Split screen** (gotowe), **Utwórz pokój**
-i **Dołącz** (lobby i wyścig online). Pod pierwszym polem jest format: jeden bieg albo pełne zawody.
+Cztery kafelki w kolorach kasków: **Sam** (jeden bieg albo pełne zawody), **We dwóch** (split screen),
+**Online** (pokoje) i **Profil** (logowanie, nick, kevlar). **← →** wybiera kafelek, **Enter** go otwiera, **Esc** wraca.
+Sam i We dwóch mają ekran ustawień biegu; Online i Profil to ekrany w oknie na całą stronę.
 
 ## Turniej indywidualny
 Na razie w single playerze. 16 zawodników, 20 biegów, punkty 3-2-1-0; każdy jedzie 5 razy
@@ -24,7 +25,7 @@ Stadiony są odtworzone na oko ze zdjęć; proste i promienie łuków (a w Rybni
 także szerokości) to szacunek. Wymiary siedzą w `src/sim/tracks.ts`.
 
 ## Sterowanie
-- **← →** w menu – wybór pola
+- **← →** w menu – wybór kafelka
 - **Enter** – pod taśmę; **Spacja** – rusz, gdy taśma pójdzie w górę (wcześniej to falstart), dalej silnik ciągnie sam
 - **← →** (przytrzymaj) – skręt; im dłużej, tym głębiej. Przeciwna strzałka szybko prostuje
 - **1–3** – poziom trudności (przed startem)
@@ -117,11 +118,11 @@ npm run models:fan    # po models:rider, z gotowego rider.glb
 ```
 
 ## Pokoje online
-Utwórz pokój i Dołącz działają bez logowania, jeśli jest `.env` z Supabase. Lobby to Supabase Realtime
+Kafelek Online działa bez logowania, jeśli jest `.env` z Supabase. Lobby to Supabase Realtime
 (Presence na kanale `zuzel:KOD`), bez tabel i migracji. Kod ma 5 znaków bez I, L, O, 0, 1. Gospodarz ustawia tor,
 poziom botów i liczbę pól (2–4); jego ustawienia są w jego danych Presence, więc dołączający je widzą.
-Logika w `src/online/room.ts`, sieć w `src/online/lobby.ts`, okno w `src/ui/room.ts`.
-Pokój może być prywatny (tylko kod) albo publiczny: publiczny ogłasza się na kanale `zuzel:publiczne`, a okno „Dołącz” pokazuje te z wolnymi miejscami.
+Logika w `src/online/room.ts`, sieć w `src/online/lobby.ts`, ekrany w `src/ui/room.ts`.
+Pokój może być prywatny (tylko kod) albo publiczny: publiczny ogłasza się na kanale `zuzel:publiczne`, a ekran Online pokazuje te z wolnymi miejscami.
 Gospodarz klika Start i wszyscy jadą ten sam bieg (2–4 pola, reszta to boty). Rollback: każdy liczy całą symulację u siebie,
 sieć niesie tylko wejścia (gaz i skręt), a gdy przewidywanie rywala się myli, symulacja cofa się i liczy od nowa (`src/online/rollback.ts`).
 Paczki idą kanałem pokoju (Supabase Broadcast, `src/online/match.ts`). Kto wyjdzie w trakcie, jedzie dalej bez gazu; wyjście gospodarza kończy bieg.
