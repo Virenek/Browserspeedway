@@ -7,6 +7,12 @@ npm test
 npm run build
 ```
 
+## Publikacja
+Gra jest pod https://speedwaygame.pl (i `www`). Po pushu na `main` buduje ją Cloudflare Pages
+(projekt `browserspeedway`: `npm run build`, katalog `dist`, adres zapasowy `browserspeedway.pages.dev`).
+GitHub Pages (`.github/workflows/pages.yml`) działa równolegle.
+Nowy adres gry trzeba dodać w Supabase (Authentication → URL Configuration), inaczej logowanie na niego nie wróci.
+
 ## Menu
 Cztery kafelki w kolorach kasków: **Sam** (jeden bieg albo pełne zawody), **We dwóch** (split screen),
 **Online** (pokoje) i **Profil** (logowanie, nick, kevlar). **← →** wybiera kafelek, **Enter** go otwiera, **Esc** wraca.
@@ -108,12 +114,17 @@ w Blenderze 5.3.
 bez twarzy i tekstur. `public/models/fan.glb` to jego lekka wersja dla publiczności; z tego samego
 ciała są też sędziowie i medycy.
 
+`public/models/kit.glb` to strój i kask jeźdźca: `scripts/rider.py` buduje je w Blenderze na szkielecie
+z `rider.glb`, a barwy każdego zawodnika nakłada gra (`src/render/rider.ts`).
+
 Model motocykla powstaje z samego skryptu (`blender` musi być w PATH albo trzeba podać pełną ścieżkę);
 zawodnik i publiczność z surowych plików w `assets-src/` (poza gitem; adresy w nagłówkach skryptów):
 
 ```powershell
 npm run models:bike
 npm run models:rider
+npm run models:poses  # po zmianie pozy zawodnika w src/render/rider.ts
+npm run models:kit    # po models:rider i models:poses
 npm run models:fan    # po models:rider, z gotowego rider.glb
 ```
 

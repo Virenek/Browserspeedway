@@ -39,10 +39,10 @@ function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, si
 
 /**
  * Nadruki kewlaru w jednej teksturze 2×2: numer na plecach, przód plastronu,
- * pionowy napis na udzie, naszywka na ramieniu.
+ * pionowy napis na udzie, naszywka na ramieniu. Plecy i przód leżą na plastronie w kontrastowym kolorze.
  */
 export function suitAtlas({ suit }: Look) {
-  const ink = inkOn(suit.main);
+  const ink = inkOn(inkOn(suit.main));
   return canvas(512, 512, (ctx) => {
     text(ctx, String(suit.number), 128, 132, 170, 220, ink);
     text(ctx, sponsor(suit), 128, 232, 40, 240, ink);

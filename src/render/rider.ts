@@ -2,21 +2,22 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Pattern, Suit } from '../ui/riders';
-import { createHelmet } from './helmet';
-import { suitAtlas } from './livery';
+import { inkOn, suitAtlas } from './livery';
 
 /**
- * Zawodnik: „Universal Base Characters” (Quaternius, CC0), samo ciało. Poza jest liczona w kodzie
- * z punktów styku z motocyklem. Współrzędne jak w motocyklu: +x przód, +y góra, +z prawa strona.
+ * Zawodnik: szkielet z „Universal Base Characters” (Quaternius, CC0), strój i kask ze scripts/rider.py.
+ * Poza jest liczona w kodzie z punktów styku z motocyklem. Współrzędne jak w motocyklu:
+ * +x przód, +y góra, +z prawa strona.
  */
 let source: Promise<THREE.Group> | undefined;
 const load = () =>
-  (source ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/rider.glb`).then((g) => g.scene));
+  (source ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/kit.glb`).then((g) => g.scene));
 
 const SCALE = 0.94;
 const PELVIS = new THREE.Vector3(-0.33, 0.79, 0); // pośladki dotykają siodła
 const PEG = new THREE.Vector3(-0.04, 0.46, 0.2); // kostka nad podnóżkiem, strona prawa
-const GRIP = new THREE.Vector3(0.29, 1.07, 0.36); // nadgarstek za manetką, strona prawa
+const GRIP = new THREE.Vector3(0.233, 1.112, 0.36); // nadgarstek; dłoń zamyka się na manetce, strona prawa
+const CURL = [['01', 0.85], ['02', 1.1], ['03', 0.8]] as const; // zgięcie kolejnych paliczków
 // pochylenie tułowia w przód (ujemne) i uniesienie głowy, radiany wokół osi z motocykla
 const BEND: [string, number][] = [
   ['pelvis', -0.15], ['spine_01', -0.22], ['spine_02', -0.2], ['spine_03', -0.12],
@@ -32,99 +33,130 @@ export interface Rider {
 }
 
 /**
- * Strój liczy shader z pozycji w pozie spoczynkowej (+y góra, +z przód, +x lewa strona),
- * więc wzory mają ostre krawędzie i nie potrzeba tekstur. Atrybut part mówi, która część
- * ciała to jest: tułów, dłonie i stopy, ręce.
+ * Kurtkę i spodnie maluje shader z pozycji w pozie spoczynkowej (+y góra, +z przód, +x lewa strona),
+ * więc panele mają ostre krawędzie, nie potrzeba tekstur i każdy zawodnik ma własne barwy.
  */
-function dress(mesh: THREE.SkinnedMesh, helmet: THREE.Color, suit: Suit) {
-  const g = mesh.geometry.clone();
-  const joints = g.getAttribute('skinIndex');
-  const weights = g.getAttribute('skinWeight');
-  const groups = [/spine|pelvis/, /hand|thumb|index|middle|ring|pinky|foot|ball/, /upperarm|lowerarm/];
-  const part = new Float32Array(joints.count * 3);
-  for (let i = 0; i < joints.count; i++) {
-    for (let k = 0; k < 4; k++) {
-      const bone = mesh.skeleton.bones[joints.getComponent(i, k)]!.name;
-      groups.forEach((r, j) => r.test(bone) && (part[i * 3 + j]! += weights.getComponent(i, k)));
-    }
-  }
-  g.setAttribute('part', new THREE.BufferAttribute(part, 3));
-  mesh.geometry = g;
-
+function cloth(legs: boolean, helmet: THREE.Color, suit: Suit) {
   const material = new THREE.MeshLambertMaterial();
   const atlas = suitAtlas({ color: `#${helmet.getHexString()}`, suit });
-  const vest = new THREE.Color(suit.main);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       mainColor: { value: new THREE.Color(suit.main) },
       accentColor: { value: new THREE.Color(suit.accent) },
-      vestColor: { value: vest },
+      panelColor: { value: new THREE.Color(inkOn(suit.main)) },
       pattern: { value: PATTERNS.indexOf(suit.pattern) },
       atlas: { value: atlas },
     });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 part; varying vec3 vPart; varying vec3 vBind; varying float vBack; varying float vSide;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = part; vBind = position; vBack = -normal.z; vSide = normal.x * sign(position.x);');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind; varying vec3 vBindNormal;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position; vBindNormal = normal;');
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
-        uniform vec3 mainColor, accentColor, vestColor; uniform int pattern; uniform sampler2D atlas;
-        varying vec3 vPart; varying vec3 vBind; varying float vBack; varying float vSide;
+        uniform vec3 mainColor, accentColor, panelColor; uniform int pattern; uniform sampler2D atlas;
+        varying vec3 vBind; varying vec3 vBindNormal;
         // nadruk z komórki atlasu nałożony na tkaninę
         vec3 print(vec3 base, vec2 cell, vec2 uv) {
           if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return base;
           vec4 t = texture2D(atlas, (cell + uv) * 0.5);
           return mix(base, t.rgb, t.a);
-        }`,
+        }
+        float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float noise(vec3 p) {
+          vec3 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
+            f.z);
+        }
+        // 1 w środku stawu, 0 dalej niż r
+        float joint(float v, float c, float r) { float d = (v - c) / r; return max(0.0, 1.0 - d * d); }`,
       )
       .replace(
         '#include <color_fragment>',
         `float x = vBind.x, y = vBind.y, ax = abs(vBind.x);
-        bool arm = vPart.z > 0.5, extremity = vPart.y > 0.5, torso = vPart.x > 0.5;
-        bool leg = !arm && !extremity && y < 0.96;
-        bool accent = pattern == 0 ? arm
-          : pattern == 1 ? x > 0.0
-          : pattern == 2 ? fract((y + ax * 0.9) * 4.0) < 0.3
-          : fract((y + x) * 7.0) < 0.35;
+        vec3 n = normalize(vBindNormal);
+        bool legs = ${legs};
+        bool arm = !legs && (ax > 0.215 || (ax > 0.17 && y > 1.40));
+        // szewrony i pasy tylko na kurtce: na biodrach łamały sylwetkę w kanciaste plamy
+        bool accent = pattern == 1 ? x > 0.0
+          : pattern == 2 ? !legs && y > 1.1 && fract((y + ax * 0.9) * 4.0) < 0.3
+          : pattern == 3 ? !legs && fract((y + x) * 7.0) < 0.35
+          : false;
         vec3 cloth = accent ? accentColor : mainColor;
-        // karczek, lampasy i mankiety jak w kewlarach
-        if (y > 1.41 && ax < 0.27) cloth = accentColor;
-        if (!arm && !extremity && vSide > 0.86) cloth = accentColor;
-        if (arm && ax > 0.63) cloth = vec3(0.01);
-        // ochraniacze na łokciach i kolanach
-        if (arm && abs(ax - 0.45) < 0.055) cloth = abs(ax - 0.45) > 0.04 ? accentColor : vec3(0.015);
-        if (leg && vBack < 0.1 && abs(y - 0.52) < 0.065) cloth = abs(y - 0.52) > 0.048 ? accentColor : vec3(0.015);
-        if (leg && vBack < -0.35) cloth = print(cloth, vec2(0.0, 0.0), vec2((ax - 0.11) / 0.085 + 0.5, (y - 0.57) / 0.34));
-        if (arm && ax > 0.25 && ax < 0.37) cloth = print(cloth, vec2(1.0, 0.0), vec2((ax - 0.25) / 0.12, (y - 1.40) / 0.12));
-        // plastron w barwach zawodnika, z numerem i sponsorami
-        if (torso && y > 1.04 && y < 1.49 && ax < 0.185) {
-          cloth = ax > 0.165 || y < 1.075 ? vec3(0.015) : vestColor;
-          if (vBack > 0.2) cloth = print(cloth, vec2(0.0, 1.0), vec2(0.5 - x / 0.29, (y - 1.13) / 0.29));
-          if (vBack < -0.2) cloth = print(cloth, vec2(1.0, 1.0), vec2(0.5 + x / 0.31, (y - 1.11) / 0.31));
+        float side = n.x * sign(x);
+        if (legs) {
+          // lampas na zewnętrznej stronie nogawki i ciemniejszy ochraniacz kolana
+          if (y > 0.46 && y < 0.63 && n.z > 0.55) cloth *= 0.3;
+          if (side > 0.86 && y < 0.96) cloth = vec3(0.82);
+          if (side > 0.93 && y < 0.96) cloth = accentColor;
+          if (n.z > 0.35) cloth = print(cloth, vec2(0.0, 0.0), vec2((ax - 0.11) / 0.085 + 0.5, (y - 0.57) / 0.34));
+        } else {
+          float yoke = 1.44 - ax * 0.25;
+          if (y > yoke) cloth = accentColor;
+          if (y > 1.15 && y < yoke - 0.03 && ax < 0.125) cloth = panelColor;
+          if (y > 1.125 && y < 1.15) cloth = accentColor;
+          if (abs(n.x) > 0.82) cloth = vec3(0.012);
+          if (y < 1.045) cloth = mainColor * 0.7;
+          if (y > 1.53) cloth = vec3(0.012);
+          if (arm) {
+            // rękaw: góra w drugim kolorze, spód w głównym, biała lamówka i czarny mankiet
+            cloth = ax > 0.24 && y < 1.443 ? mainColor : accentColor;
+            if (ax > 0.24 && abs(y - 1.453) < 0.007) cloth = vec3(0.82);
+            if (ax > 0.60) cloth = mainColor;
+            if (ax > 0.655) cloth = vec3(0.012);
+            if (ax > 0.25 && ax < 0.37) cloth = print(cloth, vec2(1.0, 0.0), vec2(x > 0.0 ? (0.37 - ax) / 0.12 : (ax - 0.25) / 0.12, (y - 1.40) / 0.12));
+          } else if (ax < 0.125 && y > 1.15) {
+            if (n.z < -0.2) cloth = print(cloth, vec2(0.0, 1.0), vec2(0.5 - x / 0.25, (y - 1.15) / 0.26));
+            if (n.z > 0.2) cloth = print(cloth, vec2(1.0, 1.0), vec2(0.5 + x / 0.24, (y - 1.15) / 0.24));
+          }
         }
-        // stójka, rękawice i wysokie buty
-        if (y > 1.50 && ax < 0.1) cloth = vec3(0.015);
-        if (!arm && y < 0.37) cloth = y > 0.34 ? accentColor : vec3(0.012);
-        if (extremity) cloth = vec3(0.006);
-        // stalowy but na lewej nodze
-        if (extremity && x > 0.0 && y < 0.035) cloth = vec3(0.35);
-        diffuseColor.rgb = cloth;`,
+        // zagniecenia zbierają się w talii, łokciach i kolanach
+        float folds = legs
+          ? max(max(joint(y, 0.54, 0.17), joint(y, 0.90, 0.12)), joint(y, 0.35, 0.10))
+          : max(joint(y, 1.07, 0.11), ax > 0.25 ? joint(ax, 0.46, 0.13) : 0.0);
+        float crease = noise(vBind * vec3(22.0, 80.0, 22.0)) - 0.5;
+        diffuseColor.rgb = cloth * (1.0 + crease * (0.12 + 0.5 * folds));`,
       );
   };
-  mesh.material = material;
-  mesh.frustumCulled = false; // sfera obcinania pochodzi z pozy spoczynkowej
+  material.customProgramCacheKey = () => (legs ? 'spodnie' : 'kurtka');
+  return material;
+}
+
+/** Materiał części stroju i kasku według nazwy ze scripts/rider.py. */
+function materialFor(name: string, helmet: THREE.Color, suit: Suit): THREE.Material {
+  const light = helmet.r * 0.3 + helmet.g * 0.6 + helmet.b * 0.1 > 0.4;
+  const shiny = (color: THREE.ColorRepresentation, shininess = 60) =>
+    new THREE.MeshPhongMaterial({ color, shininess, specular: 0x555555, side: THREE.DoubleSide });
+  const matte = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+  switch (name) {
+    case 'kurtka': return cloth(false, helmet, suit);
+    case 'spodnie': return cloth(true, helmet, suit);
+    case 'rekawice': return matte(suit.main);
+    case 'biel': return matte(0xe9e9e6);
+    case 'szary': return matte(0x55575c);
+    case 'metal': return shiny(0x8d9096, 90);
+    case 'skorupa': return shiny(helmet);
+    case 'front': return shiny(light ? 0x17181c : 0xf2f2f2);
+    case 'smuga': return shiny(suit.main);
+    case 'pasek': return matte(suit.accent);
+    case 'szyba': return new THREE.MeshPhongMaterial({ color: 0x1a2b3c, shininess: 160, specular: 0xaaccff });
+    default: return matte(0x0e0e10);
+  }
 }
 
 export function createRider(helmetColor: string, suit: Suit): Rider {
   const root = new THREE.Group();
   const color = new THREE.Color(helmetColor);
 
-  const helmet = createHelmet(color);
+  const helmet = new THREE.Group();
   helmet.visible = false;
   root.add(helmet);
 
   const bones = new Map<string, THREE.Object3D>();
+  const shaped: THREE.Mesh[] = []; // kurtka i spodnie z kształtami z symulacji
   const rest = new Map<THREE.Object3D, THREE.Quaternion>();
   let body: THREE.Object3D | undefined;
   let seatY = 0;
@@ -135,7 +167,11 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       body.rotation.y = Math.PI / 2; // model patrzy w +z
       body.scale.setScalar(SCALE);
       body.traverse((o) => {
-        if (o instanceof THREE.SkinnedMesh) dress(o, color, suit);
+        if (o instanceof THREE.Mesh) {
+          o.material = materialFor((o.material as THREE.Material).name, color, suit);
+          o.frustumCulled = false; // sfera obcinania pochodzi z pozy spoczynkowej
+          if (o.morphTargetDictionary && 'skret' in o.morphTargetDictionary) shaped.push(o);
+        }
         if (o instanceof THREE.Bone) {
           bones.set(o.name, o);
           rest.set(o, o.quaternion.clone());
@@ -147,8 +183,11 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       body.position.copy(PELVIS).sub(pelvis);
       seatY = body.position.y;
       seatZ = body.position.z;
-      // głowa mieści się w kasku w każdej pozie, a i tak nigdy jej nie widać
-      bones.get('Head')!.scale.setScalar(0.7);
+      // kask jedzie osobno: stawiamy go na głowie po ułożeniu pozy
+      const shell = body.getObjectByName('kask')!;
+      shell.rotation.y = Math.PI / 2;
+      shell.scale.setScalar(SCALE);
+      helmet.add(shell);
       root.add(body);
     })
     .catch((e) => console.error('Nie udało się wczytać modelu zawodnika', e));
@@ -188,6 +227,31 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
     aim(lower, end, target);
   };
 
+  /** Dłoń zamyka się na manetce: knykcie do przodu, palce zgięte, kciuk od spodu. */
+  const hold = (s: 'l' | 'r', z: number, grips: THREE.Object3D) => {
+    const frame = grips.getWorldQuaternion(new THREE.Quaternion());
+    const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(frame).normalize();
+    const hand = bone(`hand_${s}`);
+    const at = (name: string) => worldPos(bone(`${name}_${s}`));
+    const front = dir(1, -0.25, -0.1 * z);
+    const up = dir(0, 1, 0);
+    const flat = (v: THREE.Vector3) => v.addScaledVector(front, -v.dot(front)).normalize();
+    aim(hand, bone(`middle_01_${s}`), worldPos(hand).add(front));
+    const inward = flat(dir(0, 0, -z));
+    turn(hand, new THREE.Quaternion().setFromUnitVectors(flat(at('index_01').sub(at('pinky_01'))), inward));
+    const axis = inward.clone();
+    if (axis.clone().cross(front).dot(up) > 0) axis.negate();
+    for (const finger of ['index', 'middle', 'ring', 'pinky'])
+      for (const [joint, angle] of CURL)
+        turn(bone(`${finger}_${joint}_${s}`), new THREE.Quaternion().setFromAxisAngle(axis, angle));
+    const fist = at('index_01').add(at('middle_01')).add(at('ring_01')).add(at('pinky_01')).multiplyScalar(0.25)
+      .addScaledVector(up, -0.028).addScaledVector(front, -0.006);
+    const thumb = (side: number, down: number, back: number) =>
+      fist.clone().addScaledVector(inward, side).addScaledVector(up, -down).addScaledVector(front, -back);
+    aim(bone(`thumb_01_${s}`), bone(`thumb_02_${s}`), thumb(0.038, 0.011, 0.011));
+    aim(bone(`thumb_02_${s}`), bone(`thumb_03_${s}`), thumb(0.013, 0.032, 0));
+  };
+
   return {
     root,
     pose(lean, grips, origin, turnLean) {
@@ -195,6 +259,10 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       for (const [o, q] of rest) o.quaternion.copy(q);
       // 0 na prostej, 1 w pełnym złożeniu; skręt jest zawsze w lewo
       const t = THREE.MathUtils.smoothstep(turnLean, 0.1, 0.5);
+      for (const mesh of shaped) {
+        mesh.morphTargetInfluences![mesh.morphTargetDictionary!.prosto!] = 1 - t;
+        mesh.morphTargetInfluences![mesh.morphTargetDictionary!.skret!] = t;
+      }
       body.position.z = seatZ + 0.06 * t;
       body.position.y = seatY - 0.025 * t; // w złożeniu pochylony tułów unosi pośladki
       lean.updateWorldMatrix(true, true);
@@ -233,6 +301,7 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
         aim(bone(`foot_${s}`), bone(`ball_${s}`), worldPos(bone(`foot_${s}`)).add(toe));
         const grip = grips.localToWorld(new THREE.Vector3(GRIP.x, GRIP.y, GRIP.z * z).sub(origin));
         reach(`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, grip, dir(-0.3, -0.4 + 0.3 * t, z * (1 + t)));
+        hold(s, z, grips);
       }
       // środek kasku leży wzdłuż osi głowy, więc przy przechyle głowa z niego nie ucieka
       const up = new THREE.Vector3(0, 0.065, 0).applyQuaternion(bone('Head').getWorldQuaternion(new THREE.Quaternion()));
