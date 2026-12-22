@@ -22,6 +22,31 @@ export function visit(saved: { first: string; last: string } | null, today: stri
 }
 
 const PING_MS = 60_000;
+const BREAK_MS = 30 * 60_000;
+
+type Saved = { first: string; last: string; at?: number };
+
+/** Powrót to wejście po co najmniej 30 minutach od ostatniej aktywności. */
+export const isReturn = (saved: Saved | null, today: string, now: number) =>
+  saved !== null && (saved.at === undefined ? saved.last !== today : now - saved.at >= BREAK_MS);
+
+/** Zapisuje godzinę ostatniej aktywności; po przerwie (i przy otwarciu gry) zgłasza wizytę i powrót. */
+function arrive(opening: boolean) {
+  try {
+    const saved: Saved | null = JSON.parse(localStorage.getItem(VISITS) ?? 'null');
+    const now = Date.now();
+    const today = new Date(now).toISOString().slice(0, 10);
+    const back = isReturn(saved, today, now);
+    const v = visit(saved, today);
+    const count = opening || back;
+    if (count) days = v.days;
+    localStorage.setItem(VISITS, JSON.stringify({ ...(count ? v.saved : saved), at: now }));
+    if (count && v.fresh) post('events', { type: 'visit', days });
+    if (back) post('events', { type: 'return', days });
+  } catch {
+    /* bez pamięci przeglądarki nie wiemy, czy ktoś wraca */
+  }
+}
 
 /** Czas z widoczną kartą. Uśpiony komputer nie zgłasza ukrycia, więc długa przerwa liczy się tylko do 90 s. */
 export const addActive = (total: number, since: number | null, now: number) =>
@@ -38,6 +63,7 @@ function ping() {
   if (!session) return;
   const now = Date.now();
   const visible = document.visibilityState === 'visible';
+  arrive(false); // także karta, do której ktoś wrócił po przerwie
   active = addActive(active, since, now);
   since = visible ? now : null;
   post('rpc/ping', {
@@ -59,14 +85,7 @@ function trackSession() {
 }
 
 export function trackVisit() {
-  try {
-    const v = visit(JSON.parse(localStorage.getItem(VISITS) ?? 'null'), new Date().toISOString().slice(0, 10));
-    days = v.days;
-    localStorage.setItem(VISITS, JSON.stringify(v.saved));
-    if (v.fresh) post('events', { type: 'visit', days });
-  } catch {
-    /* bez pamięci przeglądarki nie wiemy, czy ktoś wraca */
-  }
+  arrive(true);
   trackSession();
 }
 

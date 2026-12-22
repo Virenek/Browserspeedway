@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addActive, visit } from '../src/account/analytics';
+import { addActive, isReturn, visit } from '../src/account/analytics';
 import { applyProfile, NICK } from '../src/account/profile';
 import { merge, stable } from '../src/account/sync';
 import { ENTRANTS } from '../src/competition/riders';
@@ -27,6 +27,18 @@ describe('powroty', () => {
     const saved = { first: '2026-12-20', last: '2026-12-27' };
     expect(visit(saved, '2026-12-27')).toMatchObject({ days: 7, fresh: false });
     expect(visit(saved, '2026-12-28')).toMatchObject({ days: 8, fresh: true });
+  });
+  it('powrót to wejście po co najmniej 30 minutach przerwy', () => {
+    const now = Date.parse('2026-12-22T12:00:00Z');
+    const saved = { first: '2026-12-22', last: '2026-12-22', at: now - 30 * 60_000 };
+    expect(isReturn(saved, '2026-12-22', now)).toBe(true);
+    expect(isReturn({ ...saved, at: now - 29 * 60_000 }, '2026-12-22', now)).toBe(false);
+    expect(isReturn(null, '2026-12-22', now)).toBe(false);
+  });
+  it('zapis bez godziny sprzed zmiany: powrót tylko z innego dnia', () => {
+    const saved = { first: '2026-12-20', last: '2026-12-21' };
+    expect(isReturn(saved, '2026-12-22', 0)).toBe(true);
+    expect(isReturn(saved, '2026-12-21', 0)).toBe(false);
   });
 });
 
