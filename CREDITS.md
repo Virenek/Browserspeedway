@@ -9,7 +9,7 @@
 | `public/models/rider.glb`, `fan.glb` | ciało z [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html), Quaternius, przerobione | CC0 1.0 |
 | `public/models/kit.glb` | strój i kask budowane skryptem `scripts/rider.py`; szkielet i dłonie z ciała Quaterniusa (CC0) | własne, dłonie CC0 1.0 |
 | Tekstury nawierzchni, strojów, band i otoczenia | generowane w kodzie (`src/render/`) | własne |
-| Fonty Anton i Archivo | Google Fonts, ładowane z serwerów Google | SIL Open Font License 1.1 |
+| Fonty Anton i Archivo | pakiety `@fontsource`, serwowane razem z grą | SIL Open Font License 1.1 |
 | three | biblioteka | MIT |
 | lil-gui (tylko wersja deweloperska) | biblioteka | MIT |
 
