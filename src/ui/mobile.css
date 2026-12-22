@@ -27,11 +27,14 @@ html.touch #hud { inset: env(safe-area-inset-top) env(safe-area-inset-right) env
 html.touch #hud:not(.split) .stats { left: 12px; top: 10px; min-width: 0; padding: 8px 12px; font-size: 13px; line-height: 1.35; }
 html.touch #hud:not(.split) .stats b { margin: 0; font-size: 30px; }
 html.touch #hud:not(.split) .order { left: auto; right: 12px; top: 10px; min-width: 130px; padding: 6px 12px 6px 28px; font-size: 12px; line-height: 1.6; }
-html.touch #hud:not(.split) .speed { right: auto; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 0; background: none; font-size: 28px; white-space: nowrap; text-shadow: 0 1px 4px #000; }
+/* zegar obok prawej strzałki; na tej wielkości zostają podziałki, wskazówki i duża liczba */
+html.touch #hud:not(.split) .dial { right: 136px; bottom: 14px; width: 104px; height: 104px; }
+html.touch #hud:not(.split) .dial :is(.labels, .unit, .kmh-unit, .ghost, .small) { display: none; }
+html.touch #hud:not(.split) .dial .now { font-size: 24px; text-anchor: middle; transform: translateX(-7px); }
 html.touch #hud:not(.split) .gauge { bottom: 8px; width: 200px; height: 10px; margin-left: -102px; }
 html.touch #hud:not(.split) .radar { bottom: 66px; }
 html.touch #hud:not(.split) .msg { top: 62px; padding: 0 12px; font-size: 22px; }
-html.touch #hud.prestart:not(.split) :is(.speed, .gauge) { display: none; }
+html.touch #hud.prestart:not(.split) :is(.dial, .gauge) { display: none; }
 html.touch #net { top: 92px !important; }
 
 /* plansza „Obróć telefon” i podpowiedź dla iPhone'a */
