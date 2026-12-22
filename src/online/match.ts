@@ -55,6 +55,7 @@ export function createMatch(lobby: Lobby, msg: StartMsg, cfg: Config) {
         }
       : { players: msg.slots.length, opponents: msg.max - 1, lineup: msg.seed },
     me,
+    bendRerun: true,
   });
   const off = lobby.onMessage((m) => {
     if (!m || m.run !== msg.run) return;

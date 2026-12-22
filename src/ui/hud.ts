@@ -2,6 +2,7 @@ import { isOut, speedOf } from '../sim/bike';
 import type { Config } from '../sim/config';
 import { lapsDone } from '../sim/laps';
 import { rad } from '../sim/math';
+import { inFirstBend } from '../sim/rules';
 import { raceTime, standings } from '../sim/sim';
 import type { State } from '../sim/types';
 import { chasers, createGaps } from './gaps';
@@ -15,11 +16,14 @@ export function createHud() {
   const root = document.getElementById('hud')!;
   let panes: ReturnType<typeof createPane>[] = [];
   /** kto siedzi na którym motocyklu i co grozi po falstarcie */
-  const heat: Heat = { cast: RIDERS, falseStart: REPEAT };
+  const heat: Heat = { cast: RIDERS, falseStart: REPEAT, online: false };
 
   return {
     cast(cast: Look[], falseStart = REPEAT) {
       Object.assign(heat, { cast, falseStart });
+    },
+    online(on: boolean) {
+      heat.online = on;
     },
     visible(on: boolean) {
       root.style.display = on ? 'block' : 'none';
@@ -41,6 +45,7 @@ const REPEAT = 'Powtórka startu';
 interface Heat {
   cast: Look[];
   falseStart: string;
+  online: boolean;
 }
 
 /** HUD zawodnika `me`. */
@@ -77,7 +82,7 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
     return gap === null ? '' : `${gap >= 0 ? '▲' : '▼'} ${Math.abs(gap).toFixed(1)} s`;
   }
 
-  function message(state: State): string {
+  function message(state: State, cfg: Config): string {
     const b = state.bikes[me]!;
     // wyniki od razu dopiero wtedy, gdy żaden gracz już nie jedzie
     const allDone = state.bikes.slice(0, players).every((o) => isOut(o) || o.finishTime !== null);
@@ -87,6 +92,11 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
       return `Falstart! ${heat.falseStart}${who}`;
     }
     if (state.phase === 'finished') return b.finishTime !== null ? 'Meta!' : 'Koniec biegu';
+    if (heat.online) {
+      // online nie ma Enter ani R w trakcie biegu: pierwszy łuk powtarza gospodarz, dalej bieg trwa
+      if (state.bikes.some((o) => o.fallen && inFirstBend(cfg, o))) return 'Bieg przerwany\nUpadek w pierwszym łuku, powtórka';
+      if (b.fallen) return 'Upadek!\nCzekamy na resztę';
+    }
     if (b.finishTime !== null) return `Meta!${skip || ' Czekamy na resztę'}`;
     if (b.excluded) return `Wykluczenie! Przekroczona wewnętrzna linia${skip}`;
     if (b.fallen) return `Upadek!${skip}`;
@@ -127,7 +137,7 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
         .join('');
       if (html !== shownOrder) order.innerHTML = shownOrder = html;
       speed.innerHTML = `${(speedOf(b) * 3.6).toFixed(0)}<small> km/h</small>`;
-      msg.textContent = message(state);
+      msg.textContent = message(state, cfg);
       // wskaźnik uślizgu: jak blisko do wywrotki
       const danger = Math.min(1, Math.abs(b.slip) / rad(cfg.fall.slipDeg));
       bar.style.width = `${danger * 100}%`;

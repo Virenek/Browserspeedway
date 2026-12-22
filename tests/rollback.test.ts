@@ -125,3 +125,42 @@ describe('rollback', () => {
     expect(peers[0]!.state.phase).toBe('finished');
   });
 });
+
+describe('upadek w pierwszym łuku online', () => {
+  it('zatrzymuje obie strony na tym samym, potwierdzonym stanie, mimo opóźnienia', () => {
+    const peers = [0, 1].map((me) => createRollback({ cfg, seed: SEED, options: OPTIONS, me, bendRerun: true }));
+    const wires: { to: number; at: number; pkt: Packet }[] = [];
+    for (let t = 0; t < 1500; t++) {
+      peers.forEach((peer, me) => {
+        while (wires.some((w) => w.to === me && w.at <= t)) peer.receive(wires.splice(wires.findIndex((w) => w.to === me && w.at <= t), 1)[0]!.pkt);
+        // obaj jadą prosto, więc wpadają w bandę w pierwszym łuku
+        peer.advance({ throttle: peer.state.phase === 'racing' ? 1 : 0, steer: 0 });
+        const pkt = peer.outgoing(0);
+        if (pkt) wires.push({ to: 1 - me, at: t + 15, pkt });
+      });
+    }
+    for (const peer of peers) {
+      expect(peer.broken()).toBe(true);
+      expect(peer.confirmed()).toBe(true);
+      expect(peer.state.phase).toBe('racing');
+    }
+    expect(JSON.stringify(peers[0]!.state.bikes)).toBe(JSON.stringify(peers[1]!.state.bikes));
+  });
+});
+
+describe('wyrównywanie zegarów', () => {
+  it('kto uciekł do przodu, zwalnia, aż obaj zgadują tyle samo', () => {
+    const peers = [0, 1].map((me) => createRollback({ cfg, seed: SEED, options: OPTIONS, me }));
+    const wires: { to: number; at: number; pkt: Packet }[] = [];
+    for (let t = 0; t < 1200; t++) {
+      peers.forEach((peer, me) => {
+        for (let i = 0; i < wires.length; ) if (wires[i]!.to === me && wires[i]!.at <= t) peer.receive(wires.splice(i, 1)[0]!.pkt); else i++;
+        if (me === 1 && t < 120) return; // drugi rusza sekundę później (ładowanie toru)
+        peer.advance({ throttle: 0, steer: 0 });
+        const pkt = peer.outgoing(0);
+        if (pkt) wires.push({ to: 1 - me, at: t + 12, pkt });
+      });
+    }
+    expect(Math.abs(peers[0]!.step - peers[1]!.step)).toBeLessThanOrEqual(10);
+  });
+});

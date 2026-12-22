@@ -50,7 +50,8 @@ także szerokości) to szacunek. Wymiary siedzą w `src/sim/tracks.ts`.
 - **Enter** po upadku lub mecie – od razu wyniki
 - **Upadek w pierwszym łuku** (czyjkolwiek) przerywa bieg i wszyscy jadą od nowa. Po własnym upadku
   dalej bieg można powtórzyć od razu, a w turnieju tylko raz na cały turniej (Esc nie cofa tam wyniku).
-  Online bez powtórek.
+  Online po upadku w pierwszym łuku
+  gospodarz automatycznie powtarza bieg; dalszych upadków się nie powtarza.
 - **R** – od nowa, **Esc** – menu, **P** – panel strojenia (tylko wersja deweloperska)
 
 ## Split screen
