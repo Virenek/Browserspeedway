@@ -1,7 +1,8 @@
 /** Ekran Profil. Natywny <dialog> na cały ekran: Esc i fokus działają same. */
 import type { Account } from '../account/account';
 import { DEFAULT_SUIT, NICK, PATTERNS, type Profile } from '../account/profile';
-import type { Suit } from './riders';
+import { createPreview } from '../render/preview';
+import { RIDERS, type Suit } from './riders';
 import './account.css';
 import { escape } from './escape';
 import { soonHtml } from './soon';
@@ -14,22 +15,6 @@ interface Actions {
 }
 
 const COUNTRIES = ['PL', 'AT', 'AU', 'CA', 'CH', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'HR', 'HU', 'IE', 'IT', 'LT', 'LV', 'NL', 'NO', 'NZ', 'RO', 'RU', 'SE', 'SI', 'SK', 'UA', 'US'];
-
-const SHIRT = 'M70 20 L100 8 Q120 28 140 8 L170 20 L230 70 L200 116 L178 100 L178 250 L62 250 L62 100 L40 116 L10 70 Z';
-const PAINT: Record<Suit['pattern'], string> = {
-  chevron: 'M62 90 L120 136 L178 90 L178 124 L120 170 L62 124 Z',
-  sleeves: 'M10 70 L70 20 L62 100 L40 116 Z M230 70 L170 20 L178 100 L200 116 Z',
-  halves: 'M120 0 H240 V260 H120 Z',
-  stripes: 'M80 0 H104 V260 H80 Z M136 0 H160 V260 H136 Z',
-};
-
-/** Poglądowy rysunek kevlaru; w grze wzór maluje render/livery.ts. */
-const previewHtml = (nick: string, suit: Suit) => `<svg width="240" height="260" viewBox="0 0 240 260" role="img" aria-label="Podgląd kevlaru">
-    <clipPath id="shirt"><path d="${SHIRT}"/></clipPath>
-    <path d="${SHIRT}" fill="${escape(suit.main)}"/>
-    <path d="${PAINT[suit.pattern] ?? ''}" fill="${escape(suit.accent)}" clip-path="url(#shirt)"/>
-    <text x="120" y="222" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="56" fill="#fff" stroke="#141210" stroke-width="3" paint-order="stroke">${Number(suit.number) || ''}</text>
-  </svg><span>${escape(nick)}</span>`;
 
 const screen = (body: string) => `<form>
   <button type="button" class="back" data-close>‹ Wstecz (Esc)</button>
@@ -64,7 +49,11 @@ export function accountHtml(a: Account | null) {
         <output></output>
         <button class="primary">Zapisz</button>
       </div>
-      <div class="preview">${previewHtml(nick, suit)}</div>
+      <div class="preview">
+        <canvas role="img" aria-label="Twój zawodnik i motocykl; przeciągnij, żeby obrócić"></canvas>
+        <span class="who">${escape(nick)}</span>
+        <small>Przeciągnij, żeby obrócić. Kolor kasku zależy od pola startowego.</small>
+      </div>
     </div>
     ${soonHtml('livery')}
     <div class="account-foot"><span>${escape(a.email)}</span>
@@ -81,17 +70,41 @@ export function createAccountDialog(actions: Actions) {
 
   const say = (text: string) => (dialog.querySelector('output')!.textContent = text);
 
-  dialog.addEventListener('input', () => {
-    const preview = dialog.querySelector('.preview');
-    if (!preview) return;
-    const data = new FormData(dialog.querySelector('form')!);
+  let preview: ReturnType<typeof createPreview> | null = null;
+  let repaint: ReturnType<typeof setTimeout> | undefined;
+
+  /** To, co teraz w formularzu, na modelu; kask jak na polu 1. */
+  const paint = () => {
+    const form = dialog.querySelector('form');
+    if (!preview || !form) return;
+    const data = new FormData(form);
     const text = (name: string) => String(data.get(name));
-    preview.innerHTML = previewHtml(text('nick'), {
-      main: text('main'),
-      accent: text('accent'),
-      pattern: text('pattern') as Suit['pattern'],
-      number: Number(text('number')),
+    dialog.querySelector('.who')!.textContent = text('nick');
+    preview.show({
+      color: RIDERS[0]!.color,
+      suit: {
+        main: text('main'),
+        accent: text('accent'),
+        pattern: text('pattern') as Suit['pattern'],
+        number: Math.round(Number(text('number'))) || 0,
+      },
     });
+  };
+
+  // przeciąganie po palecie kolorów sypie zdarzeniami: model budujemy po chwili spokoju
+  dialog.addEventListener('input', () => {
+    clearTimeout(repaint);
+    repaint = setTimeout(paint, 120);
+  });
+
+  const drop = () => {
+    clearTimeout(repaint);
+    preview?.dispose();
+    preview = null;
+  };
+  // zdarzenie close przychodzi z opóźnieniem: nie może zwolnić podglądu otwartego już ponownie
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) drop();
   });
 
   dialog.addEventListener('submit', async (e) => {
@@ -137,8 +150,13 @@ export function createAccountDialog(actions: Actions) {
 
   return {
     open(account: Account | null) {
+      drop();
       dialog.innerHTML = accountHtml(account);
       dialog.showModal();
+      const canvas = dialog.querySelector('canvas');
+      if (!canvas) return;
+      preview = createPreview(canvas);
+      paint();
     },
   };
 }
