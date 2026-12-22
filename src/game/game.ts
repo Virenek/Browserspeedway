@@ -259,14 +259,15 @@ export function startGame() {
   const startOnline = (msg: StartMsg) => {
     const lobby = rooms.lobby();
     if (!lobby) return;
+    if (!msg.slots.some((slot) => slot.id === lobby.state.me)) return; // czekaliśmy na wolne pole
     online?.stop();
-    const m = createMatch(lobby, msg, cfg);
-    if (!m) return; // czekaliśmy na wolne pole
+    // tor i poziom gospodarza przed utworzeniem biegu: z nich liczą się pola startowe i boty
+    cfg.ai.level = msg.level;
+    setTrack(msg.track);
+    const m = createMatch(lobby, msg, cfg)!;
     online = m;
     runNo = msg.run;
     players = 1;
-    cfg.ai.level = msg.level;
-    setTrack(msg.track);
     order = [m.me, ...Array.from({ length: msg.max }, (_, i) => i).filter((i) => i !== m.me)];
     // w meczu kask i kevlar idą za miejscem w drużynie, nie za numerem motocykla
     const looks: Look[] = Array.from({ length: msg.max }, (_, i) => {
@@ -276,6 +277,7 @@ export function startGame() {
     const cast = order.map((i) => looks[i]!);
     view.setCast(cast);
     hud.cast(cast, 'Powtórka startu');
+    hud.online(true);
     state = m.session.state;
     prev = structuredClone(state);
     waited = 0;
@@ -299,6 +301,7 @@ export function startGame() {
     online?.stop();
     online = null;
     rooms.leave();
+    hud.online(false);
     view.setCast(RIDERS);
     hud.cast(RIDERS);
     restart();
@@ -325,7 +328,7 @@ export function startGame() {
       if (m.isHost && m.msg.team) rooms.lobby()?.configure({ match: matchAfter(s.state, m.msg.team) });
       enter('results');
     }
-    else if (s.state.phase === 'falseStart' && (waited += DT) > FALSE_START_PAUSE && m.isHost) hostStart();
+    else if ((s.state.phase === 'falseStart' || s.broken()) && (waited += DT) > FALSE_START_PAUSE && m.isHost) hostStart();
   };
 
   function command(c: Command) {

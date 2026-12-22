@@ -4,6 +4,7 @@
  * Bez sieci, bez DOM: czas to tylko numer kroku symulacji.
  */
 import type { Config } from '../sim/config';
+import { inFirstBend } from '../sim/rules';
 import { createState, step, type Options } from '../sim/sim';
 import type { Input, State } from '../sim/types';
 
@@ -16,6 +17,8 @@ export interface Packet {
   p: number;
   upTo: number;
   ch: Change[];
+  /** o ile kroków nadawca wyprzedza to, co dostał od najwolniejszego (do wyrównania zegarów) */
+  lead?: number;
 }
 
 const IDLE: Input = { throttle: 0, steer: 0 };
@@ -23,6 +26,9 @@ const IDLE: Input = { throttle: 0, steer: 0 };
 export const HEARTBEAT = 8;
 /** O ile kroków wolno wyprzedzić najwolniejszego gracza; dalej czekamy (to też wyrównuje zegary). */
 export const MAX_AHEAD = 60;
+/** Różnica wyprzedzeń, od której kto jest z przodu, zwalnia: opuszcza co ósmy krok. */
+const DRIFT = 8;
+const SKIP_EVERY = 8;
 /** Ile kroków wstecz trzymamy migawki ponad to, co ustalone (zapas na różnice w rozstrzyganiu odpadnięcia gracza). */
 const KEEP = 150;
 /** Ile kroków wstecz powtarzamy zmiany w każdej paczce. */
@@ -35,9 +41,11 @@ export interface RollbackOptions {
   options: Options;
   me: number;
   maxAhead?: number;
+  /** przerywaj bieg po upadku w pierwszym łuku */
+  bendRerun?: boolean;
 }
 
-export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD }: RollbackOptions) {
+export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD, bendRerun = false }: RollbackOptions) {
   const humans = options.players ?? 1;
   const state = createState(cfg, seed, options);
   let current = state;
@@ -48,6 +56,8 @@ export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD }:
   const dropped = Array<boolean>(humans).fill(false);
   let sentChanges = 0;
   let sentAt = -HEARTBEAT;
+  const leads = Array<number | undefined>(humans).fill(undefined); // wyprzedzenie zgłoszone przez innych
+  let ticks = 0;
   let rolledBack = 0; // kroki policzone ponownie (do statystyk)
 
   const last = (p: number): Input => {
@@ -61,8 +71,19 @@ export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD }:
     return IDLE;
   };
   const inputsAt = (s: number) => Array.from({ length: humans }, (_, p) => inputAt(p, s));
+  /** Upadek w pierwszym łuku: bieg przerwany, dalej nie liczymy. */
+  const broken = () => bendRerun && current.bikes.some((b) => b.fallen && inFirstBend(cfg, b));
+  /** Symulacja stoi: meta, falstart albo przerwany bieg. */
+  const stopped = () => current.phase === 'finished' || current.phase === 'falseStart' || broken();
   const minKnown = () => Math.min(...known);
   const minOthers = () => Math.min(...known.filter((_, p) => p !== me), Infinity);
+
+  const lead = () => current.step - minOthers();
+  /** Opóźnienie łącza daje obu to samo wyprzedzenie; nadwyżka znaczy, że nasz zegar uciekł. */
+  const tooFarAhead = () => {
+    const theirs = Math.min(...leads.filter((l, p): l is number => l !== undefined && p !== me && !dropped[p]));
+    return Number.isFinite(theirs) && lead() - theirs > DRIFT;
+  };
 
   const prune = () => {
     const horizon = Math.min(minKnown(), current.step) - KEEP;
@@ -80,8 +101,8 @@ export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD }:
       snaps.set(s, structuredClone(current));
       step(current, ins, cfg);
       rolledBack++;
-      // falstart zatrzymuje symulację: nie dobijemy do dawnego celu
-      if (current.phase === 'falseStart') break;
+      // falstart i przerwany bieg zatrzymują symulację: nie dobijemy do dawnego celu
+      if (stopped()) break;
     }
     for (const s of [...snaps.keys()]) if (s >= current.step) (snaps.delete(s), used.delete(s));
   };
@@ -113,16 +134,17 @@ export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD }:
     },
     /** Czy wolno policzyć kolejny krok: bieg trwa i nie uciekliśmy za daleko do przodu. */
     canAdvance() {
-      if (current.phase === 'finished' || current.phase === 'falseStart') return false;
+      if (stopped()) return false;
       return current.step - minOthers() < maxAhead;
     },
     /** Czekamy na rywala, bo jesteśmy za daleko do przodu. */
     waiting() {
-      return current.phase !== 'finished' && current.phase !== 'falseStart' && current.step - minOthers() >= maxAhead;
+      return !stopped() && current.step - minOthers() >= maxAhead;
     },
     /** Jeden krok z wejściem lokalnego gracza. Zwraca false, gdy trzeba poczekać. */
     advance(local: Input) {
       if (!api.canAdvance()) return false;
+      if (++ticks % SKIP_EVERY === 0 && tooFarAhead()) return false;
       const s = current.step;
       const before = last(me);
       if (changes[me]!.length === 0 ? local.throttle !== 0 || local.steer !== 0 : before.throttle !== local.throttle || before.steer !== local.steer)
@@ -139,6 +161,7 @@ export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD }:
     receive(pkt: Packet) {
       const p = pkt.p;
       if (p === me || p < 0 || p >= humans || dropped[p]) return 0;
+      leads[p] = pkt.lead;
       const list = changes[p]!;
       const prevKnown = known[p]!;
       for (const c of pkt.ch) if (list.length === 0 ? c[0] >= 0 : c[0] > list[list.length - 1]![0]) list.push(c);
@@ -172,10 +195,12 @@ export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD }:
       // zmiany z ostatnich WINDOW kroków (plus ta, która obowiązywała na ich początku): zgubiona paczka sama się łata
       let from = mine.findIndex((c) => c[0] >= known[me]! - WINDOW);
       from = from < 0 ? mine.length - 1 : Math.max(0, from - 1);
-      return { run, p: me, upTo: known[me]!, ch: mine.slice(Math.max(0, from)) };
+      const ahead = Number.isFinite(minOthers()) ? lead() : undefined;
+      return { run, p: me, upTo: known[me]!, ch: mine.slice(Math.max(0, from)), lead: ahead };
     },
-    /** Zatrzymaliśmy się (meta albo falstart): trzeba jeszcze raz powiedzieć, dokąd mamy wejścia. */
-    settled: () => current.phase === 'finished' || current.phase === 'falseStart',
+    /** Zatrzymaliśmy się: trzeba jeszcze raz powiedzieć, dokąd mamy wejścia. */
+    settled: stopped,
+    broken,
     /** Wynik jest pewny: wszyscy mają ustalone wejścia do końca naszej symulacji. */
     confirmed: () => api.settled() && minKnown() >= current.step,
   };
