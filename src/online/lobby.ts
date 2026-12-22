@@ -2,6 +2,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { client } from '../account/account';
 import { makeCode, type Member, type PublicRoom, type Settings } from './room';
+import { arrange, emptyMatch, isLocked, move } from './teams';
 
 export interface LobbyState {
   code: string;
@@ -27,7 +28,12 @@ interface Meta extends Member, Settings {}
 
 const PUBLIC_CHANNEL = 'zuzel:publiczne';
 const SYNC_TIMEOUT = 4000; // ms
-const DEFAULTS: Settings = { track: 0, level: 1, max: 4, public: false };
+const DEFAULTS: Settings = { track: 0, level: 1, max: 4, public: false, mode: 'bieg', seats: [], match: emptyMatch() };
+
+const settingsOf = (m: Meta): Settings => ({
+  track: m.track, level: m.level, max: m.max, public: m.public,
+  mode: m.mode ?? 'bieg', seats: m.seats ?? [], match: m.match ?? emptyMatch(),
+});
 
 /** Tworzy kanał o nazwie kodu i czeka na pierwszą synchronizację obecności. */
 async function open(code: string, id: string) {
@@ -67,8 +73,12 @@ function build(channel: RealtimeChannel, hooks: { sync(): void; message(m: unkno
       clearTimeout(gone);
       gone = undefined;
       state.closed = false;
-      state.settings = { track: host.track, level: host.level, max: host.max, public: host.public };
-      if (own.host) advertise();
+      // własne ustawienia gospodarza są świeższe niż echo z serwera
+      state.settings = settingsOf(own.host ? own : host);
+      if (own.host) {
+        seatNewcomers();
+        advertise();
+      }
     } else if (!own.host && gone === undefined) {
       // chwilowa pusta synchronizacja to jeszcze nie koniec pokoju: czekamy, czy gospodarz wróci
       gone = setTimeout(() => {
@@ -81,13 +91,24 @@ function build(channel: RealtimeChannel, hooks: { sync(): void; message(m: unkno
     }
     onChange();
   };
+  /** Gospodarz zapisuje, kto gdzie siedzi, żeby wyjście jednego nie przesuwało pozostałych. */
+  const seatNewcomers = () => {
+    const seats = arrange(state.members, state.settings.seats);
+    if (JSON.stringify(seats) !== JSON.stringify(state.settings.seats)) configure({ seats });
+  };
+  const configure = (patch: Partial<Settings>) => {
+    if (!own.host) return;
+    own = { ...own, ...patch };
+    state.settings = settingsOf(own); // od razu: następny bieg może ruszyć przed echem z serwera
+    void channel.track(own);
+  };
   const advert = { channel: null as RealtimeChannel | null, last: '', closed: false };
   /** Gospodarz publicznego pokoju ogłasza się na wspólnym kanale; prywatny znika z listy. */
   const advertise = () => {
     if (advert.closed) return;
     const info: PublicRoom | null =
       own.host && own.public && state.members.length < own.max
-        ? { code, host: own.nick, track: own.track, level: own.level, max: own.max, taken: state.members.length }
+        ? { code, host: own.nick, track: own.track, level: own.level, max: own.max, taken: state.members.length, mode: own.mode }
         : null;
     const key = JSON.stringify(info);
     if (key === advert.last) return;
@@ -104,7 +125,14 @@ function build(channel: RealtimeChannel, hooks: { sync(): void; message(m: unkno
   };
   hooks.sync = refresh;
   const listeners = new Set<(m: any) => void>();
-  hooks.message = (m) => listeners.forEach((f) => f(m));
+  hooks.message = (m: any) => {
+    // gość prosi o przejście na wolne pole; o składach decyduje gospodarz
+    if (own.host && m?.t === 'move' && !isLocked(state.settings.match)) {
+      configure({ seats: move(state.settings.seats, m.id, m.to) });
+      onChange();
+    }
+    listeners.forEach((f) => f(m));
+  };
   refresh();
   return {
     state,
@@ -115,11 +143,7 @@ function build(channel: RealtimeChannel, hooks: { sync(): void; message(m: unkno
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    configure(patch) {
-      if (!own.host) return;
-      own = { ...own, ...patch };
-      void channel.track(own);
-    },
+    configure,
     leave() {
       clearTimeout(gone);
       advert.closed = true;
@@ -170,7 +194,7 @@ export async function joinRoom(code: string, nick: string, onChange: () => void)
   const host = metas(channel).find((m) => m.host);
   if (!host) return fail('Nie ma pokoju o takim kodzie.');
   if (metas(channel).length >= host.max) return fail('Pokój jest pełny.');
-  const me: Meta = { id, nick, joinedAt: Date.now(), host: false, track: host.track, level: host.level, max: host.max, public: host.public };
+  const me: Meta = { id, nick, joinedAt: Date.now(), host: false, ...settingsOf(host) };
   await channel.track(me);
   return build(channel, hooks, code, me, onChange);
 }

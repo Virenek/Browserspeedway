@@ -149,4 +149,8 @@ Pokój może być prywatny (tylko kod) albo publiczny: publiczny ogłasza się n
 Gospodarz klika Start i wszyscy jadą ten sam bieg (2–4 pola, reszta to boty). Rollback: każdy liczy całą symulację u siebie,
 sieć niesie tylko wejścia (gaz i skręt), a gdy przewidywanie rywala się myli, symulacja cofa się i liczy od nowa (`src/online/rollback.ts`).
 Paczki idą kanałem pokoju (Supabase Broadcast, `src/online/match.ts`). Kto wyjdzie w trakcie, jedzie dalej bez gazu; wyjście gospodarza kończy bieg.
+
+Mecz drużynowy: gospodarz wybiera w pokoju tryb, a drużyny 2 na 2 jadą 4 biegi (punkty 3-2-1-0, boty na wolnych
+polach; gospodarz zamienia miejsca przed pierwszym biegiem i przed rewanżem). Zasady i składy
+w `src/online/teams.ts`.
 Falstart powtarza start (decyduje gospodarz). WebRTC jako szybsze łącze jest w planie.

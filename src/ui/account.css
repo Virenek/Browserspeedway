@@ -33,6 +33,21 @@ body:has(.page[open]) #screen { visibility: hidden; }
 .room-code { text-align: center; }
 .room-code small { display: block; font-weight: 800; text-transform: uppercase; opacity: 0.75; }
 .room-code strong { display: block; font: 400 clamp(56px, 12vh, 120px)/1.15 Anton, Impact, sans-serif; letter-spacing: 12px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.modes label { display: flex; position: relative; }
+.modes input { position: absolute; opacity: 0; width: 0; height: 0; }
+.modes span { flex: 1; padding: 12px; border: 2px solid #fff; cursor: pointer; font-size: 14px; }
+.modes b { display: block; font-size: 17px; }
+.modes input:checked + span { background: #fff; color: #141210; }
+.modes input:focus-visible + span { outline: 4px solid #f7d000; }
+.teams { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.teams h3 { margin: 0 0 8px; }
+.teams ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.page .teams button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-left: 16px solid; background: #141210; color: #fff; }
+.page .teams button[aria-pressed='true'] { background: #f7d000; color: #141210; }
+.page .teams button:disabled { opacity: 1; cursor: default; }
+.score { display: flex; gap: 16px; align-items: baseline; justify-content: center; }
+.score strong { font: 400 56px Anton, Impact, sans-serif; }
 .page .seats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .seats li { display: flex; align-items: center; gap: 16px; min-height: 60px; padding: 0 20px; background: #141210; border-left: 16px solid; font-weight: 800; font-size: 19px; }
 .seats b { font: 400 34px Anton, Impact, sans-serif; }

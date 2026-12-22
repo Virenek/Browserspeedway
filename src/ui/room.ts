@@ -1,7 +1,8 @@
 /** Ekrany Online i pokoju. Natywny <dialog> na cały ekran: Esc i fokus działają same. */
 import { NICK } from '../account/profile';
 import { createRoom, joinRoom, listPublic, type Lobby } from '../online/lobby';
-import { MIN_SEATS, parseCode, seatsFor, type PublicRoom } from '../online/room';
+import { MIN_SEATS, parseCode, seatsFor, type Mode, type PublicRoom } from '../online/room';
+import { addHeat, arrange, emptyMatch, HEATS, isLocked, isOver, swap, TEAM_NAMES, type MatchScore } from '../online/teams';
 import { dot, LEVELS, RIDERS } from './riders';
 import { standings } from '../sim/sim';
 import type { State } from '../sim/types';
@@ -26,7 +27,45 @@ const screen = (leave: 'data-leave' | 'data-close', body: string) => `<form>
   <div class="panel">${body}</div>
 </form>`;
 
-export function lobbyHtml(lobby: Lobby) {
+const MODES: { value: Mode; title: string; desc: string }[] = [
+  { value: 'bieg', title: 'Szybki bieg', desc: 'Każdy na siebie, jeden bieg, 2–4 pola.' },
+  { value: 'mecz', title: 'Mecz drużynowy', desc: `2 na 2, ${HEATS} biegi, liczy się wynik drużyny.` },
+];
+
+const modeCards = (selected: Mode) =>
+  `<div class="modes" role="radiogroup" aria-label="Tryb">${MODES.map(
+    (m) =>
+      `<label><input type="radio" name="mode" value="${m.value}" data-key="mode-${m.value}"${m.value === selected ? ' checked' : ''}><span><b>${m.title}</b>${m.desc}</span></label>`,
+  ).join('')}</div>`;
+
+/** Mecz zawsze ma cztery pola. */
+const modePatch = (mode: Mode) => (mode === 'mecz' ? { mode, max: 4 } : { mode });
+
+const scoreText = (m: MatchScore) => `${m.score[0]} : ${m.score[1]}`;
+
+const winner = (m: MatchScore) =>
+  m.score[0] === m.score[1] ? 'Remis' : `Wygrywają ${TEAM_NAMES[m.score[0] > m.score[1] ? 0 : 1]}`;
+
+/** Dwie kolumny drużyn. `picked`: pole zaznaczone przez gospodarza do zamiany. */
+function teamsHtml(lobby: Lobby, host: boolean, picked: number | null) {
+  const { members, settings, me } = lobby.state;
+  const seats = arrange(members, settings.seats);
+  const locked = isLocked(settings.match);
+  const mine = seats.indexOf(me);
+  const seat = (i: number) => {
+    const member = members.find((m) => m.id === seats[i]);
+    const who = member ? `${escape(member.nick)}${member.id === me ? ' (Ty)' : ''}` : 'Bot';
+    const note = settings.match.heat ? `${settings.match.points[i]} pkt` : member?.host ? 'gospodarz' : member ? '' : 'wolne';
+    const canPick = !locked && (host || (!member && mine >= 0));
+    return `<li><button type="button" data-seat="${i}" data-key="seat${i}" style="border-color:${RIDERS[i]!.color}" aria-pressed="${picked === i}"${canPick ? '' : ' disabled'}><span>${who}</span><small>${note}</small></button></li>`;
+  };
+  const hint = locked ? '' : host ? 'Kliknij dwa pola, żeby zamienić je miejscami.' : 'Możesz przejść na wolne pole.';
+  return `<div class="teams">${TEAM_NAMES.map(
+    (name, t) => `<section><h3>${name}</h3><ul>${seat(t * 2)}${seat(t * 2 + 1)}</ul></section>`,
+  ).join('')}</div>${hint ? `<p>${hint}</p>` : ''}`;
+}
+
+export function lobbyHtml(lobby: Lobby, picked: number | null = null) {
   const { state } = lobby;
   const host = state.members.find((m) => m.id === state.me)?.host ?? false;
   const { seats, waiting } = seatsFor(state.members, state.settings.max);
@@ -38,22 +77,36 @@ export function lobbyHtml(lobby: Lobby) {
     })
     .join('');
   const { settings } = state;
+  const team = settings.mode === 'mecz';
+  const { match } = settings;
+  const score =
+    team && match.heat
+      ? `<p class="score"><strong>${scoreText(match)}</strong>${isOver(match) ? winner(match) : `Rozegrano ${match.heat} z ${HEATS}`}</p>`
+      : '';
+  const startLabel = !team ? 'Start' : isOver(match) ? 'Rewanż' : match.heat ? `Bieg ${match.heat + 1} z ${HEATS}` : 'Start meczu';
+  const modeControl = host
+    ? choice('Tryb', 'mode', MODES.map((m) => m.title), MODES.findIndex((m) => m.value === settings.mode))
+    : '';
   const controls = host
-    ? choice('Tor', 'track', TRACKS.map((t) => t.name), settings.track) +
+    ? modeControl +
+      choice('Tor', 'track', TRACKS.map((t) => t.name), settings.track) +
       choice('Boty', 'level', LEVELS, settings.level) +
-      choice('Pola', 'max', ['2', '3', '4'], settings.max, MIN_SEATS) +
+      (team ? '' : choice('Pola', 'max', ['2', '3', '4'], settings.max, MIN_SEATS)) +
       choice('Pokój', 'public', ['Prywatny', 'Publiczny'], Number(settings.public))
-    : `<div class="chips"><span>${escape(TRACKS[settings.track]?.name ?? '')}</span><span>Boty: ${escape(LEVELS[settings.level] ?? '')}</span><span>Pól: ${settings.max}</span><span>${settings.public ? 'Publiczny' : 'Prywatny'}</span></div>`;
+    : `<div class="chips"><span>${MODES.find((m) => m.value === settings.mode)!.title}</span><span>${escape(TRACKS[settings.track]?.name ?? '')}</span><span>Boty: ${escape(LEVELS[settings.level] ?? '')}</span>${team ? '' : `<span>Pól: ${settings.max}</span>`}<span>${settings.public ? 'Publiczny' : 'Prywatny'}</span></div>`;
   return screen(
     'data-leave',
     `<div class="room-code"><small>Kod pokoju</small><strong>${state.code}</strong><button type="button" data-copy="${state.code}" data-key="copy">Kopiuj kod</button></div>
-    <ul class="seats">${rows}</ul>
+    ${score}
+    ${team ? teamsHtml(lobby, host && !state.closed, picked) : `<ul class="seats">${rows}</ul>`}
     ${waiting.length ? `<p>Czekają: ${waiting.map((m) => escape(m.nick)).join(', ')}</p>` : ''}
     ${controls}
     <output>${state.closed ? 'Gospodarz wyszedł. Pokój jest zamknięty.' : ''}</output>
     ${
       host && !state.closed
-        ? '<button class="primary" data-key="start">Start (Enter)</button>'
+        ? `<button class="primary" data-key="start">${startLabel} (Enter)</button>${
+            team && isLocked(match) ? '<button type="button" class="link" data-abort>Przerwij mecz</button>' : ''
+          }`
         : `<button type="button" class="primary" disabled>${state.closed ? 'Pokój zamknięty' : 'Czekaj na gospodarza'}</button>`
     }`,
   );
@@ -74,6 +127,7 @@ export function entryHtml(nick: string) {
       </section>
       <section class="lane">
         <h3>Nowy pokój</h3>
+        ${modeCards('bieg')}
         <p>Dostaniesz kod dla znajomych. Tor, boty i liczbę pól ustawisz w pokoju.</p>
         <label class="check"><input type="checkbox" name="public">Pokaż na liście otwartych</label>
         <button class="primary" name="action" value="create">Utwórz pokój</button>
@@ -115,11 +169,12 @@ export function createRoomDialog(
     lobby?.leave();
     lobby = null;
   };
+  let picked: number | null = null;
   /** Po przerysowaniu fokus zostaje tam, gdzie był; za pierwszym razem staje na Start (Enter). */
   const draw = () => {
     if (!lobby) return;
     const key = dialog.querySelector<HTMLElement>(':focus')?.dataset.key ?? 'start';
-    dialog.innerHTML = lobbyHtml(lobby);
+    dialog.innerHTML = lobbyHtml(lobby, picked);
     dialog.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus();
   };
 
@@ -130,7 +185,7 @@ export function createRoomDialog(
   };
   const roomsHtml = (rooms: PublicRoom[]) =>
     rooms.length
-      ? rooms.map((r) => `<li><button type="button" data-code="${r.code}"><span>${escape(r.host)} · ${escape(TRACKS[r.track]?.name ?? '')}</span><span>${r.taken}/${r.max}</span></button></li>`).join('')
+      ? rooms.map((r) => `<li><button type="button" data-code="${r.code}"><span>${escape(r.host)} · ${escape(TRACKS[r.track]?.name ?? '')}</span><span>${r.mode === 'mecz' ? 'mecz · ' : ''}${r.taken}/${r.max}</span></button></li>`).join('')
       : '<li><em>Brak publicznych pokoi. Wpisz kod od znajomego.</em></li>';
 
   /** Wyścig zamyka okno, ale zostajemy w pokoju. */
@@ -155,6 +210,22 @@ export function createRoomDialog(
     const copy = t.closest<HTMLElement>('[data-copy]');
     if (copy) return void navigator.clipboard?.writeText(copy.dataset.copy!).then(() => (copy.textContent = 'Skopiowano'));
     if (t.closest('[data-leave]')) return exitRoom();
+    const seat = t.closest<HTMLElement>('[data-seat]');
+    if (seat && lobby) {
+      const to = Number(seat.dataset.seat);
+      const { members, settings, me } = lobby.state;
+      if (!members.find((m) => m.id === me)?.host) return lobby.send({ t: 'move', id: me, to });
+      if (picked === null) picked = to;
+      else {
+        if (picked !== to) lobby.configure({ seats: swap(arrange(members, settings.seats), picked, to) });
+        picked = null;
+      }
+      return draw();
+    }
+    if (t.closest('[data-abort]') && lobby) {
+      lobby.configure({ match: emptyMatch() });
+      return draw();
+    }
     if (t.closest('[data-close]')) dialog.close();
   });
   // Esc w pokoju wraca na ekran Online, a nie do startu
@@ -165,8 +236,11 @@ export function createRoomDialog(
   });
   dialog.addEventListener('change', (e) => {
     const input = e.target as HTMLInputElement;
-    if (!lobby || !['track', 'level', 'max', 'public'].includes(input.name)) return;
-    lobby.configure({ [input.name]: input.name === 'public' ? input.value === '1' : Number(input.value) });
+    if (!lobby || !['mode', 'track', 'level', 'max', 'public'].includes(input.name)) return;
+    if (input.name === 'mode') {
+      picked = null;
+      lobby.configure({ ...modePatch(MODES[Number(input.value)]!.value), match: emptyMatch() });
+    } else lobby.configure({ [input.name]: input.name === 'public' ? input.value === '1' : Number(input.value) });
     draw();
   });
   dialog.addEventListener('submit', async (e) => {
@@ -195,7 +269,7 @@ export function createRoomDialog(
       lobby = l;
       hooks.onLobby(l);
       stopListing();
-      if (!code) l.configure({ ...defaults(), public: data.get('public') !== null });
+      if (!code) l.configure({ ...defaults(), ...modePatch(data.get('mode') as Mode), public: data.get('public') !== null });
       draw();
     } catch (err) {
       say((err as Error).message);
@@ -252,23 +326,46 @@ export function createRoomDialog(
   };
 }
 
+/** Stan meczu po zakończonym biegu; każdy liczy go z tego samego stanu symulacji. */
+export const matchAfter = (state: State, team: { before: MatchScore; positions: number[] }) =>
+  addHeat(team.before, {
+    places: standings(state),
+    finished: state.bikes.map((b) => b.finishTime !== null),
+    positions: team.positions,
+  });
+
 /** Wyniki wyścigu online: nicki zamiast „Ty/lewy/prawy”. `nicks[i]`: kto jedzie motocyklem i. */
-export function onlineResultsHtml(state: State, nicks: (string | undefined)[], me: number, host: boolean) {
+export function onlineResultsHtml(
+  state: State,
+  nicks: (string | undefined)[],
+  me: number,
+  host: boolean,
+  /** mecz: wynik sprzed tego biegu i pozycja każdego motocykla */
+  team?: { before: MatchScore; positions: number[] },
+) {
+  const after = team && matchAfter(state, team);
+  const colour = (i: number) => RIDERS[team ? team.positions[i]! : i]!.color;
+  const more = after && !isOver(after);
   const rows = standings(state)
     .map((i, place) => {
       const b = state.bikes[i]!;
       const time = b.finishTime !== null ? `${b.finishTime.toFixed(2)} s` : b.excluded ? 'wykluczony' : b.fallen ? 'upadek' : 'nie ukończył';
       const best = b.lapTimes.length ? `${Math.min(...b.lapTimes).toFixed(2)} s` : '–';
       const who = nicks[i] === undefined ? 'Bot' : escape(nicks[i]!);
-      return `<tr class="${i === me ? 'me' : ''}"><td>${place + 1}</td><td>${dot(RIDERS[i]!.color)}${who}${i === me ? ' (Ty)' : ''}</td><td>${time}</td><td>${best}</td></tr>`;
+      return `<tr class="${i === me ? 'me' : ''}"><td>${place + 1}</td><td>${dot(colour(i))}${who}${i === me ? ' (Ty)' : ''}</td><td>${time}</td><td>${best}</td></tr>`;
     })
     .join('');
+  const banner = after
+    ? `<p><b style="font-size:40px">${scoreText(after)}</b><br>${TEAM_NAMES.join(' – ')}<br>${isOver(after) ? winner(after) : `Bieg ${after.heat} z ${HEATS}`}</p>`
+    : '';
   return `<div class="card">
+    ${banner}
     <h2>Wyniki biegu</h2>
     <table><tr><th></th><th>Zawodnik</th><th>Czas</th><th>Najlepsze okr.</th></tr>${rows}</table>
     <div class="row">
-      <button class="main" data-command="go">Wróć do pokoju (Enter)</button>
+      <button class="main" data-command="go">${more && host ? 'Następny bieg (Enter)' : 'Wróć do pokoju (Enter)'}</button>
+      ${more && host ? '<button data-command="reset">Do pokoju (R)</button>' : ''}
       <button data-command="menu">Wyjdź z pokoju (Esc)</button>
     </div>
-    <p>${host ? 'Kolejny bieg zaczniesz przyciskiem Start w pokoju.' : 'Gospodarz zaczyna kolejny bieg w pokoju.'}</p></div>`;
+    <p>${more && host ? '' : host ? 'Kolejny bieg zaczniesz przyciskiem Start w pokoju.' : 'Gospodarz zaczyna kolejny bieg.'}</p></div>`;
 }

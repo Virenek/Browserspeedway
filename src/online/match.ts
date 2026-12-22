@@ -4,6 +4,7 @@ import type { Input } from '../sim/types';
 import type { Lobby } from './lobby';
 import { createRollback, type Packet } from './rollback';
 import { seatsFor } from './room';
+import { arrange, bikePositions, emptyMatch, fieldFor, isOver, type MatchScore } from './teams';
 
 /** Gospodarz ogłasza bieg; sloty ludzi są w kolejności miejsc (gospodarz pierwszy), reszta pól to boty. */
 export interface StartMsg {
@@ -15,13 +16,26 @@ export interface StartMsg {
   /** wszystkie pola na starcie: ludzie i boty */
   max: number;
   slots: { id: string; nick: string }[];
+  /** mecz drużynowy: wynik przed biegiem i pozycja w drużynach każdego motocykla */
+  team?: { before: MatchScore; positions: number[] };
 }
 
 export function makeStart(lobby: Lobby, run: number, seed: number): StartMsg {
   const { members, settings } = lobby.state;
+  const base = { t: 'start' as const, run, seed, track: settings.track, level: settings.level };
+  if (settings.mode === 'mecz') {
+    const seats = arrange(members, settings.seats);
+    const positions = bikePositions(seats, lobby.state.me);
+    const slots = positions.flatMap((p) => {
+      const m = members.find((x) => x.id === seats[p]);
+      return m ? [{ id: m.id, nick: m.nick }] : [];
+    });
+    const before = isOver(settings.match) ? emptyMatch() : settings.match;
+    return { ...base, max: 4, slots, team: { before, positions } };
+  }
   const { seats } = seatsFor(members, settings.max);
   const slots = seats.flatMap((s) => (s.kind === 'player' ? [{ id: s.id!, nick: s.nick }] : []));
-  return { t: 'start', run, seed, track: settings.track, level: settings.level, max: seats.length, slots };
+  return { ...base, max: seats.length, slots };
 }
 
 export type Match = NonNullable<ReturnType<typeof createMatch>>;
@@ -33,7 +47,13 @@ export function createMatch(lobby: Lobby, msg: StartMsg, cfg: Config) {
   const session = createRollback({
     cfg,
     seed: msg.seed,
-    options: { players: msg.slots.length, opponents: msg.max - 1, lineup: msg.seed },
+    options: msg.team
+      ? {
+          players: msg.slots.length,
+          riders: msg.team.positions.map((p) => ({ field: fieldFor(msg.team!.before.heat, p) })),
+          lineup: msg.seed,
+        }
+      : { players: msg.slots.length, opponents: msg.max - 1, lineup: msg.seed },
     me,
   });
   const off = lobby.onMessage((m) => {

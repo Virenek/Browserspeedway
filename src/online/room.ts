@@ -1,5 +1,9 @@
 /** Logika pokoju bez sieci i DOM: kod, członkowie i miejsca na starcie. */
 
+import type { MatchScore, Seats } from './teams';
+
+export type Mode = 'bieg' | 'mecz';
+
 /** Bez I, L, O, 0 i 1, żeby kodu nie dało się pomylić przy dyktowaniu. */
 export const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 5;
@@ -34,6 +38,10 @@ export interface Settings {
   max: number;
   /** widoczny na liście pokoi; prywatny wchodzi się tylko kodem */
   public: boolean;
+  mode: Mode;
+  /** mecz drużynowy: gracz na każdej pozycji i dotychczasowy wynik */
+  seats: Seats;
+  match: MatchScore;
 }
 
 /** Wpis na liście publicznych pokoi. */
@@ -44,6 +52,7 @@ export interface PublicRoom {
   level: number;
   max: number;
   taken: number;
+  mode?: Mode;
 }
 
 export interface Seat {

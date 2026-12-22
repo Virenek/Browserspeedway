@@ -17,6 +17,7 @@ import {
 } from '../competition/tournament';
 import { createKeyboard, type Command } from '../input/keyboard';
 import { createMatch, makeStart, type Match, type StartMsg } from '../online/match';
+import { isOver } from '../online/teams';
 import { isOut } from '../sim/bike';
 import { CHOICES, loadChoice, saveChoice } from '../render/quality';
 import { createView } from '../render/scene';
@@ -27,7 +28,7 @@ import { selectTrack } from '../sim/tracks';
 import type { State } from '../sim/types';
 import { createAccountDialog } from '../ui/account';
 import { createHud } from '../ui/hud';
-import { createRoomDialog, onlineResultsHtml } from '../ui/room';
+import { createRoomDialog, matchAfter, onlineResultsHtml } from '../ui/room';
 import { RIDERS, type Look } from '../ui/riders';
 import { createScreens } from '../ui/screens';
 import { computingHtml, heatHtml, tournamentHtml } from '../ui/tournament';
@@ -96,7 +97,9 @@ export function startGame() {
   };
 
   const showResults = () => {
-    if (online) return screens.page(onlineResultsHtml(online.session.state, online.msg.slots.map((s) => s.nick), online.me, online.isHost));
+    if (online) return screens.page(
+      onlineResultsHtml(online.session.state, online.msg.slots.map((s) => s.nick), online.me, online.isHost, online.msg.team),
+    );
     if (!tour || !current) return screens.results(state, players);
     showHeat(heatResult(current.setup, current.heat));
   };
@@ -225,7 +228,11 @@ export function startGame() {
     cfg.ai.level = msg.level;
     setTrack(msg.track);
     order = [m.me, ...Array.from({ length: msg.max }, (_, i) => i).filter((i) => i !== m.me)];
-    const looks: Look[] = Array.from({ length: msg.max }, (_, i) => ({ ...RIDERS[i]!, name: msg.slots[i]?.nick ?? RIDERS[i]!.name }));
+    // w meczu kask i kevlar idą za miejscem w drużynie, nie za numerem motocykla
+    const looks: Look[] = Array.from({ length: msg.max }, (_, i) => {
+      const look = RIDERS[msg.team?.positions[i] ?? i]!;
+      return { ...look, name: msg.slots[i]?.nick ?? look.name };
+    });
     const cast = order.map((i) => looks[i]!);
     view.setCast(cast);
     hud.cast(cast, 'Powtórka startu');
@@ -273,17 +280,22 @@ export function startGame() {
       waited = 0;
       return;
     }
-    if (s.state.phase === 'finished' && mode === 'heat' && (waited += DT) > RESULTS_DELAY) enter('results');
+    if (s.state.phase === 'finished' && mode === 'heat' && (waited += DT) > RESULTS_DELAY) {
+      // wynik meczu trzyma gospodarz w ustawieniach pokoju
+      if (m.isHost && m.msg.team) rooms.lobby()?.configure({ match: matchAfter(s.state, m.msg.team) });
+      enter('results');
+    }
     else if (s.state.phase === 'falseStart' && (waited += DT) > FALSE_START_PAUSE && m.isHost) hostStart();
   };
 
   function command(c: Command) {
     if (online) {
       if (c === 'menu') return leaveOnline();
-      if (c === 'go' && mode === 'results') {
-        screens.hide();
-        rooms.show();
-      }
+      if (mode !== 'results' || (c !== 'go' && c !== 'reset')) return;
+      const { msg, isHost } = online;
+      screens.hide();
+      if (c === 'go' && isHost && msg.team && !isOver(matchAfter(online.session.state, msg.team))) hostStart();
+      else rooms.show();
       return;
     }
     if (typeof c === 'object' && 'track' in c) {
