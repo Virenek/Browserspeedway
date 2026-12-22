@@ -2,9 +2,13 @@
 import type { Config } from '../sim/config';
 import type { Input } from '../sim/types';
 import type { Lobby } from './lobby';
-import { createRollback, type Packet } from './rollback';
+import { DT } from '../sim/sim';
+import { createRollback, MAX_AHEAD, type Packet } from './rollback';
 import { seatsFor } from './room';
 import { arrange, bikePositions, emptyMatch, fieldFor, isOver, type MatchScore } from './teams';
+
+/** Po tylu krokach milczenia gracz, na którego wszyscy czekają, wypada z biegu (np. uśpiony telefon). */
+const STALL = Math.round(5 / DT);
 
 /** Gospodarz ogłasza bieg; sloty ludzi są w kolejności miejsc (gospodarz pierwszy), reszta pól to boty. */
 export interface StartMsg {
@@ -57,14 +61,33 @@ export function createMatch(lobby: Lobby, msg: StartMsg, cfg: Config) {
     me,
     bendRerun: true,
   });
+  const dropped = new Map<number, number>(); // gracz -> krok, od którego jedzie bez gazu (u gospodarza)
+  const silent: { known: number; steps: number }[] = [];
+  let droppedMe = false;
+  const announce = (p: number) => lobby.send({ t: 'drop', run: msg.run, p, from: dropped.get(p) });
   const off = lobby.onMessage((m) => {
     if (!m || m.run !== msg.run) return;
-    if (m.t === 'in') session.receive(m as Packet);
-    else if (m.t === 'drop') session.drop(m.p, m.from);
+    if (m.t === 'in') {
+      // kto nie usłyszał, że wypadł, dowiaduje się przy następnej paczce
+      if (dropped.has(m.p)) announce(m.p);
+      else session.receive(m as Packet);
+    } else if (m.t === 'drop') {
+      if (m.p === me) droppedMe = true;
+      else session.drop(m.p, m.from);
+    }
   });
   const hostId = msg.slots[0]!.id;
   const isHost = hostId === lobby.state.me;
-  const dropped = new Set<number>();
+
+  /** Czy bieg stoi przez tego gracza i od dawna nic od niego nie przyszło. */
+  const stalled = (p: number) => {
+    const known = session.knownOf(p);
+    const blocking = session.settled() ? known < session.step : session.step - known >= MAX_AHEAD;
+    const s = (silent[p] ??= { known, steps: 0 });
+    s.steps = blocking && s.known === known ? s.steps + 1 : 0;
+    s.known = known;
+    return s.steps >= STALL;
+  };
 
   return {
     msg,
@@ -80,17 +103,18 @@ export function createMatch(lobby: Lobby, msg: StartMsg, cfg: Config) {
     },
     /**
      * Kto jeszcze jest w pokoju. Gospodarz ogłasza, że gracz wypadł (od kroku, który sam ma ustalony);
-     * wszyscy stosują to samo. Brak gospodarza kończy bieg.
+     * wszyscy stosują to samo. Brak gospodarza kończy bieg. 'dropped': to my wypadliśmy.
      */
-    watch(): 'hostGone' | null {
+    watch(): 'hostGone' | 'dropped' | null {
+      if (droppedMe) return 'dropped';
       const present = new Set(lobby.state.members.map((m) => m.id));
       if (!present.has(hostId)) return 'hostGone';
       if (isHost)
         msg.slots.forEach((s, p) => {
-          if (p === 0 || present.has(s.id) || dropped.has(p)) return;
-          dropped.add(p);
+          if (p === 0 || dropped.has(p) || (present.has(s.id) && !stalled(p))) return;
           const from = session.knownOf(p);
-          lobby.send({ t: 'drop', run: msg.run, p, from });
+          dropped.set(p, from);
+          announce(p);
           session.drop(p, from);
         });
       return null;

@@ -52,6 +52,7 @@ także szerokości) to szacunek. Wymiary siedzą w `src/sim/tracks.ts`.
   dalej bieg można powtórzyć od razu, a w turnieju tylko raz na cały turniej (Esc nie cofa tam wyniku).
   Online po upadku w pierwszym łuku
   gospodarz automatycznie powtarza bieg; dalszych upadków się nie powtarza.
+- **C** po upadku lub wykluczeniu online – kamera widza: z trybuny albo od przodu (na telefonie przycisk widoku)
 - **R** – od nowa, **Esc** – menu, **P** – panel strojenia (tylko wersja deweloperska)
 
 ## Telefon
@@ -161,7 +162,7 @@ Pokój może być prywatny (tylko kod) albo publiczny: publiczny ogłasza się n
 W pokoju jest czat (`src/online/chat.ts`): idzie kanałem pokoju i nigdzie nie jest zapisywany.
 Gospodarz klika Start i wszyscy jadą ten sam bieg (2–4 pola, reszta to boty). Rollback: każdy liczy całą symulację u siebie,
 sieć niesie tylko wejścia (gaz i skręt), a gdy przewidywanie rywala się myli, symulacja cofa się i liczy od nowa (`src/online/rollback.ts`).
-Paczki idą kanałem pokoju (Supabase Broadcast, `src/online/match.ts`). Kto wyjdzie w trakcie, jedzie dalej bez gazu; wyjście gospodarza kończy bieg.
+Paczki idą kanałem pokoju (Supabase Broadcast, `src/online/match.ts`). Karta w tle liczy bieg dalej (zegar z workera). Kto wyjdzie w trakcie albo przez 5 s nie daje znaku życia, gdy wszyscy na niego czekają (np. uśpiony telefon), jedzie dalej bez gazu; wyjście gospodarza kończy bieg.
 
 Mecz drużynowy: gospodarz wybiera w pokoju tryb, a drużyny 2 na 2 jadą 4 biegi (punkty 3-2-1-0, boty na wolnych
 polach; gospodarz zamienia miejsca przed pierwszym biegiem i przed rewanżem). Zasady i składy

@@ -33,7 +33,10 @@ html.touch #hud:not(.split) .dial :is(.labels, .unit, .kmh-unit, .ghost, .small)
 html.touch #hud:not(.split) .dial .now { font-size: 24px; text-anchor: middle; transform: translateX(-7px); }
 html.touch #hud:not(.split) .gauge { bottom: 8px; width: 200px; height: 10px; margin-left: -102px; }
 html.touch #hud:not(.split) .radar { bottom: 66px; }
-html.touch #hud:not(.split) .msg { top: 62px; padding: 0 12px; font-size: 22px; }
+html.touch #hud:not(.split) .msg { top: 62px; padding: 0 12px; }
+html.touch .board { padding: 4px 16px; }
+html.touch .board b { font-size: 22px; }
+html.touch .board span { font-size: 14px; }
 html.touch #hud.prestart:not(.split) :is(.dial, .gauge) { display: none; }
 html.touch #net { top: 92px !important; }
 
@@ -97,11 +100,11 @@ html.phone .menu :is(.soon, .note) { display: none; }
 html.phone #screen { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 html.phone #screen:has(.menu) { padding: 0; }
 html.phone .card { box-sizing: border-box; max-width: calc(100% - 24px); max-height: calc(100% - 16px); padding: 10px 16px 0; }
-html.phone .card h2 { margin: 0 0 6px; font: 400 26px/1.1 Anton, Impact, sans-serif; text-transform: uppercase; }
+html.phone .card h2 { margin: 0 0 6px; font-size: 26px; line-height: 1.1; }
 html.phone .card h3 { margin: 0 0 4px; font-size: 15px; }
 html.phone .card p { margin: 4px 0; font-size: 14px; }
 html.phone .card th, html.phone .card td { padding: 4px 10px; font-size: 14px; }
-html.phone .card .row { position: sticky; bottom: 0; margin: 6px 0 0; padding: 6px 0 10px; background: #10151f; }
+html.phone .card .row { position: sticky; bottom: 0; margin: 6px 0 0; padding: 6px 0 10px; background: #141210; }
 html.phone .card .row button { min-height: 44px; }
 html.phone .card .columns { flex-wrap: nowrap; gap: 14px; }
 html.phone .card .standings th, html.phone .card .standings td { padding: 1px 6px; font-size: 12px; }
