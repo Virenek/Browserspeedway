@@ -42,6 +42,7 @@ export interface Rider {
 function cloth(legs: boolean, helmet: THREE.Color, suit: Suit) {
   const material = new THREE.MeshLambertMaterial();
   const atlas = suitAtlas({ color: `#${helmet.getHexString()}`, suit });
+  material.userData.atlas = atlas; // podgląd w Profilu zwalnia ją po przemalowaniu
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       mainColor: { value: new THREE.Color(suit.main) },
