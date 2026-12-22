@@ -33,3 +33,9 @@ from public.events group by 1 order by 1 desc;
 -- Tryby i tory
 select mode, track, count(*) filter (where type = 'start') as start, count(*) filter (where type = 'finish') as meta
 from public.events where type in ('start', 'finish') group by 1, 2 order by 3 desc;
+
+-- Platformy: komputer, Android, iPhone/iPad (puste: starsza wersja gry)
+select coalesce(platform, '?') as platforma,
+  count(*) as sesje, count(*) filter (where starts > 0) as z_biegiem,
+  round((percentile_cont(0.5) within group (order by seconds) / 60)::numeric, 1) as mediana_minut
+from public.sessions group by 1 order by 2 desc;

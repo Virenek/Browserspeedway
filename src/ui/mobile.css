@@ -1,0 +1,173 @@
+/* Telefon. `html.touch`: przyciski na torze i HUD; `html.phone`: menu i ekrany. Komputer bez zmian. */
+.room-left, .room-right { display: contents; }
+.page .chat-toggle { display: none; }
+#touch, #rotate { display: none; }
+
+html.touch .key, html.touch .menu .start kbd { display: none; }
+html.touch body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html.touch input, html.touch .chat ul { -webkit-user-select: text; user-select: text; }
+html.touch button { touch-action: manipulation; }
+html.touch canvas, html.touch #hud { touch-action: none; }
+
+/* przyciski na torze */
+html.touch #touch.on { display: block; position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); z-index: 5; pointer-events: none; }
+#touch button { position: absolute; display: flex; align-items: center; justify-content: center; padding: 0; color: #fff; font-family: Archivo, system-ui, sans-serif; pointer-events: auto; touch-action: none; }
+#touch button[hidden] { display: none; }
+#touch button:active { transform: scale(0.92); filter: brightness(1.5); }
+#touch .arrow { bottom: 20px; width: 108px; height: 108px; border: 3px solid #fff; border-radius: 50%; background: rgba(20, 18, 16, 0.55); }
+#touch .left { left: 20px; }
+#touch .right { right: 20px; }
+#touch .top { position: absolute; top: 10px; left: 50%; display: flex; gap: 8px; transform: translateX(-50%); }
+#touch .top button { position: static; min-width: 44px; height: 44px; border: 1px solid #ffffff55; border-radius: 10px; background: rgba(16, 21, 31, 0.74); font-size: 13px; font-weight: 800; }
+/* dolne ok. 80 px zostaje dla komunikatu Chrome'a o pełnym ekranie: nie może zasłonić przycisków */
+#touch .go { left: calc(50% - 110px); bottom: 90px; width: 220px; height: 68px; border: 3px solid #16120a; border-radius: 34px; background: #e0a100; color: #16120a; font-size: 26px; font-weight: 800; }
+
+/* HUD w rogach, z dala od kciuków */
+html.touch #hud { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+html.touch #hud:not(.split) .stats { left: 12px; top: 10px; min-width: 0; padding: 8px 12px; font-size: 13px; line-height: 1.35; }
+html.touch #hud:not(.split) .stats b { margin: 0; font-size: 30px; }
+html.touch #hud:not(.split) .order { left: auto; right: 12px; top: 10px; min-width: 130px; padding: 6px 12px 6px 28px; font-size: 12px; line-height: 1.6; }
+html.touch #hud:not(.split) .speed { right: auto; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 0; background: none; font-size: 28px; white-space: nowrap; text-shadow: 0 1px 4px #000; }
+html.touch #hud:not(.split) .gauge { bottom: 8px; width: 200px; height: 10px; margin-left: -102px; }
+html.touch #hud:not(.split) .radar { bottom: 66px; }
+html.touch #hud:not(.split) .msg { top: 62px; padding: 0 12px; font-size: 22px; }
+html.touch #hud.prestart:not(.split) :is(.speed, .gauge) { display: none; }
+html.touch #net { top: 92px !important; }
+
+/* plansza „Obróć telefon” i podpowiedź dla iPhone'a */
+@media (orientation: portrait) {
+  html.phone #rotate { display: flex; position: fixed; inset: 0; z-index: 40; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; background: #141210; color: #fff; text-align: center; font-family: Archivo, system-ui, sans-serif; }
+  /* okna <dialog> leżą nad wszystkim, więc na ten czas znikają */
+  html.phone .page[open] { visibility: hidden; }
+  html.phone .page::backdrop { background: none; }
+}
+#rotate h2, #iphone h2 { margin: 0; font: 400 40px/1.1 Anton, Impact, sans-serif; text-transform: uppercase; }
+#iphone { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; padding: 12px 24px max(20px, env(safe-area-inset-bottom)); background: #14121099; color: #fff; font-family: Archivo, system-ui, sans-serif; }
+#iphone > div { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; max-height: 100%; overflow: auto; padding: 12px; background: #141210; border: 3px solid #fff; }
+#iphone h2 { font-size: 24px; }
+#iphone p { margin: 0; line-height: 1.6; }
+#iphone button { flex-shrink: 0; min-height: 44px; border: 2px solid #fff; border-radius: 0; font-weight: 800; background: #141210; }
+#iphone button.ok { background: #f7d000; color: #141210; }
+
+/* menu: cztery kafle w rzędzie */
+html.phone .menu { max-width: none; padding: max(10px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
+html.phone .menu h1 { font-size: clamp(40px, 18vh, 72px); }
+html.phone .field { flex: 1; min-height: 0; max-height: none; margin: 6px 0 8px; padding: 0; }
+html.phone .tape { display: none; }
+html.phone .gates { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+html.phone .menu .gate { justify-content: flex-end; gap: 4px; padding: 10px 12px; overflow: hidden; border: 0; transform: none; }
+html.phone .gate .no { font-size: 40px; }
+html.phone .gate .name { font-size: 24px; }
+html.phone .gate .desc { margin-top: 4px; font-size: 13px; line-height: 1.35; }
+html.phone .foot { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
+html.phone .foot .privacy { margin: 0 auto 0 0; font-size: 13px; }
+html.phone .foot button { min-height: 44px; padding: 0 14px; border: 2px solid #fff; font-weight: 800; }
+html.phone .help .sheet { max-height: calc(100dvh - 16px); padding: 10px 20px; }
+html.phone .help h2 { font-size: 26px; }
+html.phone .help button { margin-top: 10px; height: 44px; }
+
+/* ustawienia biegu: wybory po lewej, tory po prawej */
+html.phone .menu:has(.panel) > .back { position: absolute; left: max(24px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); z-index: 1; }
+html.phone .menu .panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 44px auto auto 1fr; grid-template-areas: 'title title' 'level track' 'quality track' 'start track'; gap: 8px 12px; max-width: none; min-height: 100%; margin: 0; padding: 0; }
+html.phone .menu .panel h2 { grid-area: title; margin-left: 124px; padding: 0; border: 0; font-size: 32px; line-height: 44px; }
+html.phone .menu .seg { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; background: rgba(20, 18, 16, 0.92); }
+html.phone .menu .seg .label { font-size: 18px; line-height: 1.1; }
+html.phone .menu .seg > div { flex-wrap: nowrap; gap: 6px; }
+html.phone .menu .seg button { flex: 1; min-width: 0; min-height: 44px; padding: 0 4px; font-size: 14px; }
+html.phone .menu .seg-level { grid-area: level; }
+html.phone .menu .seg-quality { grid-area: quality; }
+html.phone .menu .seg-track { grid-area: track; }
+html.phone .menu .seg-track > div { display: grid; grid-template-columns: 1fr 1fr; }
+html.phone .menu .seg-track button { min-height: 48px; padding: 4px 8px; text-align: left; font-size: 13px; }
+html.phone .menu .seg-track small { display: block; margin: 0; font-size: 11px; }
+html.phone .menu .start { grid-area: start; align-self: start; height: 56px; margin: 0; animation: none; }
+html.phone .menu .start span { font-size: 26px; }
+html.phone .menu :is(.soon, .note) { display: none; }
+@media (max-height: 345px) {
+  html.phone .menu .panel { gap: 6px 10px; }
+  html.phone .menu .seg { gap: 4px; padding: 5px 8px; }
+  html.phone .menu .seg button { min-height: 40px; }
+  html.phone .menu .start { height: 48px; }
+}
+
+/* wyniki, tabela turnieju, plansza po upadku */
+html.phone #screen { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+html.phone #screen:has(.menu) { padding: 0; }
+html.phone .card { box-sizing: border-box; max-width: calc(100% - 24px); max-height: calc(100% - 16px); padding: 10px 16px 0; }
+html.phone .card h2 { margin: 0 0 6px; font: 400 26px/1.1 Anton, Impact, sans-serif; text-transform: uppercase; }
+html.phone .card h3 { margin: 0 0 4px; font-size: 15px; }
+html.phone .card p { margin: 4px 0; font-size: 14px; }
+html.phone .card th, html.phone .card td { padding: 4px 10px; font-size: 14px; }
+html.phone .card .row { position: sticky; bottom: 0; margin: 6px 0 0; padding: 6px 0 10px; background: #10151f; }
+html.phone .card .row button { min-height: 44px; }
+html.phone .card .columns { flex-wrap: nowrap; gap: 14px; }
+html.phone .card .standings th, html.phone .card .standings td { padding: 1px 6px; font-size: 12px; }
+html.phone .card .lineup li { padding: 3px 8px; font-size: 13px; }
+html.phone .card .hint { display: none; }
+
+/* Online, pokój, Profil */
+html.phone .page { padding: max(8px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
+html.phone .page form { position: relative; }
+html.phone .page .back { position: absolute; left: 0; top: 0; z-index: 1; padding: 0 12px; }
+html.phone .page .panel { max-width: none; margin: 0; padding: 0; gap: 8px; }
+html.phone .page h2 { min-height: 44px; margin: 0; padding: 0 0 0 124px; border: 0; font-size: 32px; line-height: 44px; }
+html.phone .page h3 { font-size: 22px; }
+html.phone .page p { font-size: 13px; line-height: 1.4; }
+html.phone .page .soon { display: none; }
+html.phone .page .primary { min-height: 52px; font-size: 22px; }
+html.phone .page form:has(.entry, .lobby) { height: 100%; min-height: 0; }
+html.phone .page .panel:is(.entry, .lobby) { display: grid; height: 100%; min-height: 0; }
+
+html.phone .entry { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 44px minmax(0, 1fr) auto; }
+html.phone .entry .field-row { grid-column: 2; grid-row: 1; grid-template-columns: 56px 200px; }
+html.phone .entry h2 { grid-column: 1; grid-row: 1; }
+html.phone .entry .columns2 { grid-column: 1 / -1; grid-row: 2; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; }
+html.phone .entry output { grid-column: 1 / -1; grid-row: 3; min-height: 0; }
+html.phone .lane { gap: 8px; min-height: 0; overflow: auto; padding: 10px; border-width: 3px; }
+html.phone .modes span { padding: 6px; font-size: 12px; }
+html.phone .modes b { font-size: 14px; }
+html.phone .lane .check { min-height: 32px; }
+html.phone .lane .primary { min-height: 48px; flex-shrink: 0; margin-top: 0; }
+
+html.phone .lobby { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr) auto auto; grid-template-areas: 'head head' 'left right' 'abort start' 'out out'; column-gap: 12px; }
+html.phone .room-code { grid-area: head; display: flex; align-items: center; gap: 10px; padding-left: 176px; }
+html.phone .room-code small { font-size: 12px; }
+html.phone .room-code strong { font-size: 30px; letter-spacing: 4px; }
+html.phone .page .chat-toggle { display: block; position: absolute; right: 0; top: 0; }
+html.phone .room-left { display: flex; grid-area: left; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
+html.phone .room-right { display: grid; grid-area: right; grid-template-columns: 1fr 1fr; align-content: start; gap: 5px; min-height: 0; overflow: auto; }
+html.phone .page .seats { grid-template-columns: 1fr; gap: 6px; }
+html.phone .seats li { min-height: 44px; padding: 0 12px; font-size: 15px; }
+html.phone .seats b { font-size: 22px; }
+html.phone .teams { gap: 8px; }
+html.phone .teams h3 { margin-bottom: 4px; font-size: 16px; }
+html.phone .page .teams button { min-height: 44px; padding: 0 8px; border-left-width: 10px; font-size: 13px; }
+html.phone .score strong { font-size: 32px; }
+/* ustawienia gospodarza: bez podpisów tam, gdzie przyciski mówią same za siebie */
+html.phone .choice { display: flex; grid-column: 1 / -1; align-items: center; gap: 6px; }
+html.phone .choice .label { flex-shrink: 0; min-width: 34px; font-size: 15px; }
+html.phone .choice:is([aria-label='Tryb'], [aria-label='Tor'], [aria-label='Pokój']) .label { display: none; }
+html.phone .choice:is([aria-label='Pola'], [aria-label='Pokój']) { grid-column: auto; }
+html.phone .choice > div { flex: 1; flex-wrap: nowrap; gap: 6px; }
+html.phone .choice[aria-label='Tor'] > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+html.phone .choice label { flex: 1; min-width: 0; }
+html.phone .choice label span { flex: 1; justify-content: center; min-height: 40px; padding: 0 2px; overflow-wrap: anywhere; font-size: 11px; line-height: 1.15; text-align: center; }
+@media (max-width: 760px) {
+  html.phone .choice[aria-label='Tor'] label span { overflow-wrap: normal; font-size: 10px; letter-spacing: -0.2px; }
+}
+html.phone .chips { gap: 6px; }
+html.phone .chips span { padding: 8px 12px; font-size: 13px; }
+html.phone .lobby > .primary { grid-area: start; }
+html.phone .lobby > .link { grid-area: abort; justify-self: start; }
+html.phone .lobby > output { grid-area: out; min-height: 0; }
+html.phone .lobby > .chat { display: none; }
+html.phone .page.chat-open .chat { display: flex; position: fixed; top: 58px; right: max(24px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); z-index: 2; width: min(380px, 70%); box-sizing: border-box; }
+/* pole do pisania u góry: klawiatura ekranowa zasłania dół */
+html.phone .chat div { order: -1; }
+html.phone .page .chat ul { flex: 1; height: auto; min-height: 0; }
+
+html.phone .profile { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+html.phone .profile .fields { gap: 8px; }
+html.phone .profile .field-row, html.phone .profile .fields .field-row { grid-template-columns: 72px minmax(0, 1fr); }
+html.phone .preview { border-width: 3px; }
+html.phone .preview canvas { min-height: 160px; max-height: 60vh; }

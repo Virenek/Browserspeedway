@@ -17,7 +17,7 @@ interface Actions {
 const COUNTRIES = ['PL', 'AT', 'AU', 'CA', 'CH', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'HR', 'HU', 'IE', 'IT', 'LT', 'LV', 'NL', 'NO', 'NZ', 'RO', 'RU', 'SE', 'SI', 'SK', 'UA', 'US'];
 
 const screen = (body: string) => `<form>
-  <button type="button" class="back" data-close>‹ Wstecz (Esc)</button>
+  <button type="button" class="back" data-close>‹ Wstecz <span class="key">(Esc)</span></button>
   <div class="panel"><h2 class="yellow">Profil</h2>${body}
     <a class="privacy" href="prywatnosc.html" target="_blank">Polityka prywatności</a></div>
 </form>`;

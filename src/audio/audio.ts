@@ -196,6 +196,7 @@ export function createAudio() {
     if (e.code === 'KeyM' && !e.repeat) toggle();
   });
   addEventListener('pointerdown', unlock);
+  addEventListener('touchend', unlock); // iPhone odblokowuje dźwięk dopiero po puszczeniu palca
   document.addEventListener('visibilitychange', () => void (document.hidden ? ctx?.suspend() : ctx?.resume()));
 
   return {

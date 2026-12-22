@@ -52,7 +52,18 @@ export function createKeyboard(onCommand: (c: Command) => void) {
       },
     }),
   );
+  const arrow = pads[1]!;
   return {
+    /** Przyciski dotykowe naciskają to samo co strzałki i spacja. */
+    touch: {
+      hold: (side: 'left' | 'right', down: boolean) => {
+        arrow[side] = down;
+      },
+      start: () => {
+        arrow.started = true;
+      },
+      started: () => arrow.started,
+    },
     /** Sterowania w kolejności zawodników; samotny gracz jeździ strzałkami. */
     forPlayers: (players: number): Controls[] => (players > 1 ? [wasd!, arrows!] : [arrows!]),
     reset: () => {

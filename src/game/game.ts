@@ -29,10 +29,12 @@ import { DT } from '../sim/sim';
 import { selectTrack } from '../sim/tracks';
 import type { State } from '../sim/types';
 import { createAccountDialog } from '../ui/account';
+import { rotated } from '../ui/device';
 import { createHud } from '../ui/hud';
 import { createRoomDialog, matchAfter, onlineResultsHtml } from '../ui/room';
 import { RIDERS, type Look } from '../ui/riders';
 import { createScreens } from '../ui/screens';
+import { createTouch } from '../ui/touch';
 import { computingHtml, heatHtml, tournamentHtml } from '../ui/tournament';
 
 const FALSE_START_PAUSE = 2.5; // s
@@ -245,6 +247,7 @@ export function startGame() {
   let netWait = 0;
   let noticeUntil = 0;
   const netInfo = document.createElement('div');
+  netInfo.id = 'net';
   netInfo.style.cssText =
     'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;color:#fff;font:800 18px Archivo,system-ui,sans-serif;text-shadow:0 2px 6px #000;pointer-events:none;text-align:center';
   document.body.append(netInfo);
@@ -403,6 +406,11 @@ export function startGame() {
   }
 
   const controls = createKeyboard(command);
+  const touch = createTouch(controls.touch, {
+    menu: () => command('menu'),
+    results: () => command('go'),
+    camera: () => view.nextCamera(),
+  });
   let signedIn: Account | null = null;
   const screens = createScreens(command, audio, cfg.ai.level, {
     online: () => rooms.open(),
@@ -473,6 +481,8 @@ export function startGame() {
     pending += dt;
     while (pending >= DT) {
       pending -= DT;
+      // telefon w pionie: bieg czeka (w pokoju inni jadą dalej)
+      if (!online && rotated()) continue;
       if (online && mode !== 'menu') {
         stepOnline();
         continue;
@@ -506,6 +516,9 @@ export function startGame() {
     // po biegu (tabela wyników) zostaje stadion, w menu i między biegami turnieju jest cisza
     audio.update(mode === 'heat', mode !== 'heat' && mode !== 'results' && mode !== 'stopped', seen(state), view.listeners(views));
     if (mode === 'heat') hud.update(seen(state), cfg);
+    const me = seen(state).bikes[0]!;
+    const done = state.phase === 'finished' || isOut(me) || me.finishTime !== null;
+    touch.update({ show: mode === 'heat' && players === 1, online: !!online, done, results: done && !online && !halt });
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

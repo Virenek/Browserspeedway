@@ -20,6 +20,10 @@ const CHASE = {
   split: { back: 7, height: 3.4, fov: 75 },
 };
 
+/** Widoki przełączane na telefonie: zwykły, dalej, bliżej. W split screenie zawsze jest CHASE.split. */
+const WIDOKI = [CHASE.full, { back: 8, height: 4.2, fov: 65 }, { back: 4, height: 2.1, fov: 65 }];
+const WIDOK_KEY = 'zuzel.widok';
+
 /** Tylko czyta stan symulacji i interpoluje między dwoma krokami. */
 export function createView(cfg: Config) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -58,6 +62,13 @@ export function createView(cfg: Config) {
   let pinned: { at: [number, number, number]; to: [number, number, number] } | null = null;
   let lastDraw: [State, State, number] | null = null;
 
+  let widok = 0;
+  try {
+    widok = Number(localStorage.getItem(WIDOK_KEY)) % WIDOKI.length || 0;
+  } catch {
+    /* brak pamięci */
+  }
+
   const api = {
     debug: {
       renderer,
@@ -88,6 +99,14 @@ export function createView(cfg: Config) {
       apply(profileFor(next));
       governor.reset();
       api.rebuildTrack();
+    },
+    nextCamera() {
+      widok = (widok + 1) % WIDOKI.length;
+      try {
+        localStorage.setItem(WIDOK_KEY, String(widok));
+      } catch {
+        /* brak pamięci */
+      }
     },
     reset() {
       for (const v of views) v.snap = true;
@@ -135,7 +154,7 @@ export function createView(cfg: Config) {
         ruts.track(i, b.fallen ? null : x - Math.cos(heading) * 0.8, b.fallen ? 0 : -(y - Math.sin(heading) * 0.8), b.slip);
         // przy bandzie podnosi się kurz, także przy samym dotknięciu
         if (b.scrape > 0 && !b.fallen) dust.cloud(x, -y, 0, 0, 1.2, dt);
-        if (i < players) follow(views[i]!, b, x, y, heading, dt, players > 1 ? CHASE.split : CHASE.full);
+        if (i < players) follow(views[i]!, b, x, y, heading, dt, players > 1 ? CHASE.split : WIDOKI[widok]!);
       });
       track.update(cur, dt, cur.bikes.map((_, i) => cast[i % cast.length]!.color));
       dust.update(dt);

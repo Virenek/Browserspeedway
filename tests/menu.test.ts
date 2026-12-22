@@ -23,6 +23,22 @@ describe('menu główne', () => {
   });
 });
 
+describe('menu na telefonie', () => {
+  it('ma Turniej zamiast gry we dwóch', () => {
+    const html = menuHtml({ ...view, phone: true });
+    expect(html).toContain('Turniej');
+    expect(html).not.toContain('We dwóch');
+    expect(html.match(/data-tile=/g)).toHaveLength(4);
+  });
+
+  it('nie ma wyboru zawodów, a tytuł mówi, co się ustawia', () => {
+    const solo = menuHtml({ ...view, view: 'solo', phone: true });
+    expect(solo).not.toContain('data-format=');
+    expect(solo).toContain('>Sam</h2>');
+    expect(menuHtml({ ...view, view: 'solo', format: 1, phone: true })).toContain('>Turniej</h2>');
+  });
+});
+
 describe('zapowiedzi Premium', () => {
   it('ranking i duch są „Wkrótce” tylko w grze samemu, a pełne zawody zostają grywalne', () => {
     const solo = menuHtml({ ...view, view: 'solo' });

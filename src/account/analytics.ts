@@ -4,6 +4,15 @@ import { ENABLED, KEY, URL_ } from './config';
 export type GameMode = 'single' | 'split' | 'turniej' | 'online' | 'mecz';
 const VISITS = 'zuzel.wizyty';
 
+/** Tylko rodzaj sprzętu. iPad przedstawia się jako Mac, więc poznajemy go po dotyku. */
+export const platformOf = (agent: string, touchPoints: number): 'komputer' | 'android' | 'ios' =>
+  /Android/.test(agent)
+    ? 'android'
+    : /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && touchPoints > 1)
+      ? 'ios'
+      : 'komputer';
+const platform = () => platformOf(navigator.userAgent, navigator.maxTouchPoints);
+
 function post(path: string, body: object) {
   if (!ENABLED || import.meta.env.DEV) return; // próby na własnym komputerze nie liczą się
   void fetch(`${URL_}/rest/v1/${path}`, {
@@ -41,8 +50,8 @@ function arrive(opening: boolean) {
     const count = opening || back;
     if (count) days = v.days;
     localStorage.setItem(VISITS, JSON.stringify({ ...(count ? v.saved : saved), at: now }));
-    if (count && v.fresh) post('events', { type: 'visit', days });
-    if (back) post('events', { type: 'return', days });
+    if (count && v.fresh) post('events', { type: 'visit', days, platform: platform() });
+    if (back) post('events', { type: 'return', days, platform: platform() });
   } catch {
     /* bez pamięci przeglądarki nie wiemy, czy ktoś wraca */
   }
@@ -73,6 +82,7 @@ function ping() {
     biegi: starts,
     ukonczone: finishes,
     widoczna: visible,
+    platforma: platform(),
   });
 }
 
@@ -93,6 +103,6 @@ export function trackVisit() {
 export function trackHeat(type: 'start' | 'finish', mode: GameMode, track: number, humans?: number) {
   if (type === 'start') starts++;
   else finishes++;
-  post('events', { type, mode, track, days, humans });
+  post('events', { type, mode, track, days, humans, platform: platform() });
   ping();
 }
