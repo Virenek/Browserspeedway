@@ -36,7 +36,7 @@ export function buildTrack(cfg: Config, profile: Profile) {
   const around = Math.round((trackLength(cfg) + 60) / (FENCE_PANELS * 4.5));
   ads.repeat.set(-around / 60, 0.5);
   const fence = ribbon(cfg, { off: 'outer', h: 0 }, { off: 'outer', h: 1.2 }, new THREE.MeshLambertMaterial({ map: ads }));
-  // od tyłu poduszki są gładkie: inaczej z trybuny widać reklamy w lustrze
+  // od tyłu poduszki są gładkie: inaczej zza bandy widać reklamy w lustrze
   const behind = ribbon(cfg, { off: 'outer', h: 0 }, { off: 'outer', h: 1.2 }, new THREE.MeshLambertMaterial({ color: 0x33415c, side: THREE.BackSide }));
   group.add(fence, behind);
   group.add(ribbon(cfg, { off: 'outer', h: 1.2 }, { off: 'outer', h: 1.35 }, lambert(0xffffff)));

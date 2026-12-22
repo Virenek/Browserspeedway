@@ -45,7 +45,6 @@ const HELP = `
         <dt>↑ ↓</dt><dd>w menu: wybór toru</dd>
         <dt>W, A D</dt><dd>we dwóch: start i skręt lewego gracza (prawy: spacja i strzałki)</dd>
         <dt>1–3</dt><dd>poziom rywali</dd>
-        <dt>C</dt><dd>widok z trybuny</dd>
         <dt>R / Esc</dt><dd>od nowa / wstecz</dd>
         <dt>M</dt><dd>dźwięk włącz / wyłącz</dd>
       </dl>

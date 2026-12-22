@@ -48,7 +48,7 @@ także szerokości) to szacunek. Wymiary siedzą w `src/sim/tracks.ts`.
 - **← →** (przytrzymaj) – skręt; im dłużej, tym głębiej. Przeciwna strzałka szybko prostuje
 - **1–3** – poziom trudności (przed startem)
 - **Enter** po upadku lub mecie – od razu wyniki
-- **R** – od nowa, **Esc** – menu, **C** – kamera z trybuny, **P** – panel strojenia (tylko wersja deweloperska)
+- **R** – od nowa, **Esc** – menu, **P** – panel strojenia (tylko wersja deweloperska)
 
 ## Split screen
 Dwóch graczy i dwóch rywali, ekran podzielony na pół.
@@ -58,7 +58,7 @@ Dwóch graczy i dwóch rywali, ekran podzielony na pół.
 | lewy (czerwony) | **W** | **A D** |
 | prawy (niebieski) | **Spacja** | **← →** |
 
-Klawisze Enter, R, Esc, C i 1–3 są wspólne.
+Klawisze Enter, R, Esc i 1–3 są wspólne.
 
 ## Zasady
 - **Wewnętrzna linia:** oba koła za białą linią to wykluczenie. Wyjątek: wypchnięcie przez rywala albo ominięcie leżącego.

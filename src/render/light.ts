@@ -6,18 +6,37 @@ import type { Profile } from './quality';
  * Jeden kierunek słońca dla światła, cieni i tarczy na niebie.
  */
 export const SUN = new THREE.Vector3(0.62, 0.6, 0.5).normalize();
-export const HORIZON = 0xc4d3df;
+export const HORIZON = 0xc3c9cc;
+
+/** ile koloru zostaje: 1 to pełne nasycenie */
+const SATURATION = 0.74;
+
+/**
+ * Stonowany obraz jak z kamery, a nie z gry. Liczone w shaderze przy okazji mapowania tonów,
+ * więc nie kosztuje dodatkowego przebiegu po ekranie.
+ */
+function muteColors() {
+  const identity = 'vec3 CustomToneMapping( vec3 color ) { return color; }';
+  THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+    identity,
+    `vec3 CustomToneMapping( vec3 color ) {
+      color = NeutralToneMapping( color );
+      return mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, ${SATURATION} );
+    }`,
+  );
+}
 
 const SHADOW_HALF = 26; // m: cienie liczone są w kwadracie wokół zawodnika
 
 export function createLight(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  muteColors();
+  renderer.toneMapping = THREE.CustomToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   scene.background = new THREE.Color(HORIZON);
-  scene.fog = new THREE.Fog(HORIZON, 120, 620);
-  scene.add(new THREE.HemisphereLight(0xcfe0f5, 0x8a6a52, 1.55));
-  const sun = new THREE.DirectionalLight(0xffe4bd, 2.7);
+  scene.fog = new THREE.Fog(HORIZON, 25, 600);
+  scene.add(new THREE.HemisphereLight(0xd4dde8, 0x857262, 1.75));
+  const sun = new THREE.DirectionalLight(0xffeace, 2.3);
   const camera = sun.shadow.camera;
   camera.left = camera.bottom = -SHADOW_HALF;
   camera.right = camera.top = SHADOW_HALF;
@@ -89,7 +108,7 @@ export function createSky() {
   const noise = valueNoise();
   const img = ctx.createImageData(width, height);
   const horizon = new THREE.Color(HORIZON).convertLinearToSRGB();
-  const zenith = [52, 104, 176];
+  const zenith = [112, 134, 160];
   const low = [horizon.r * 255, horizon.g * 255, horizon.b * 255];
   for (let y = 0; y < height; y++) {
     const elevation = Math.max(0, 1 - y / (height / 2)); // 0 na horyzoncie, 1 w zenicie

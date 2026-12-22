@@ -9,7 +9,6 @@ import { createDust } from './dust';
 import { createLight } from './light';
 import { createRuts } from './ruts';
 import { createGovernor, degrade, loadChoice, profileFor, type Choice, type Profile } from './quality';
-import { standCamera } from './stadiums';
 import { buildTrack } from './trackMesh';
 
 /** Kamera zza pleców. W split screenie połowa ekranu obcina boki, więc stoi dalej i patrzy szerzej. */
@@ -51,7 +50,6 @@ export function createView(cfg: Config) {
   addEventListener('resize', resize);
   resize();
 
-  let stand = false;
   // tylko dla zrzutów i pomiarów w trybie deweloperskim
   let pinned: { at: [number, number, number]; to: [number, number, number] } | null = null;
   let lastDraw: [State, State, number] | null = null;
@@ -68,7 +66,6 @@ export function createView(cfg: Config) {
         if (lastDraw) api.draw(lastDraw[0], lastDraw[1], 1, 1 / 60, players);
       },
     },
-    fromStand: () => stand,
     setCast(next: Look[]) {
       cast = next;
       models.length = 0;
@@ -87,9 +84,6 @@ export function createView(cfg: Config) {
       apply(profileFor(next));
       governor.reset();
       api.rebuildTrack();
-    },
-    toggleCamera() {
-      stand = !stand;
     },
     reset() {
       for (const v of views) v.snap = true;
@@ -217,12 +211,6 @@ export function createView(cfg: Config) {
     if (view.snap) view.angle = heading;
     else if (!b.fallen) view.angle += wrapAngle(target - view.angle) * Math.min(1, 6 * dt);
     view.snap = false;
-    if (stand) {
-      const at = standCamera(cfg);
-      camera.position.set(0, at.y, at.z);
-      camera.lookAt(x * 0.7, 0, -y * 0.5);
-      return;
-    }
     camera.position.set(x - Math.cos(view.angle) * chase.back, chase.height, -(y - Math.sin(view.angle) * chase.back));
     camera.lookAt(x + Math.cos(view.angle) * 4, 0.8, -(y + Math.sin(view.angle) * 4));
   }

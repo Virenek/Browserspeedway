@@ -41,7 +41,7 @@ export function createScenery(cfg: Config, profile: Profile) {
   const crowd = createCrowd(profile.lightCrowd, profile.crowd);
   group.add(crowd.group);
   if (classic) {
-    crowd.stand(L, 0, fence + 5, 0, false, 5); // niska i bez dachu, bo stąd patrzy kamera „z trybuny”
+    crowd.stand(L, 0, fence + 5, 0, false, 5); // prosta startowa: niska i bez dachu
     crowd.stand(L, 0, -(fence + 5), Math.PI, true);
     crowd.stand(56, end + 8, 0, Math.PI / 2, false);
     crowd.stand(56, -(end + 8), 0, -Math.PI / 2, false);

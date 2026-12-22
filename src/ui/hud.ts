@@ -30,8 +30,8 @@ export function createHud() {
       root.classList.toggle('split', players > 1);
       panes = Array.from({ length: players }, (_, me) => createPane(root, me, players, heat));
     },
-    update(state: State, cfg: Config, behind: boolean) {
-      for (const pane of panes) pane.update(state, cfg, behind);
+    update(state: State, cfg: Config) {
+      for (const pane of panes) pane.update(state, cfg);
     },
   };
 }
@@ -99,10 +99,9 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
   }
 
   return {
-    /** `behind`: czy pokazywać strzałki (tylko w kamerze zza pleców). */
-    update(state: State, cfg: Config, behind: boolean) {
+    update(state: State, cfg: Config) {
       gaps.update(state);
-      const near = behind && state.phase === 'racing' ? chasers(state, 15, me) : [];
+      const near = state.phase === 'racing' ? chasers(state, 15, me) : [];
       arrows.forEach((el, i) => {
         const c = near.find((n) => n.rider === i);
         el.style.display = c ? 'block' : 'none';

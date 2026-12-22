@@ -6,7 +6,7 @@ export interface Controls {
   reset(): void;
 }
 
-export type Command = 'go' | 'reset' | 'camera' | 'menu' | 'abandon' | { level: number } | { track: number };
+export type Command = 'go' | 'reset' | 'menu' | 'abandon' | { level: number } | { track: number };
 
 /** Lewy zestaw: A D i W; prawy: strzałki i spacja. */
 const PADS = [
@@ -32,7 +32,6 @@ export function createKeyboard(onCommand: (c: Command) => void) {
       else if (/^Digit[123]$/.test(e.code)) onCommand({ level: Number(e.code.slice(5)) - 1 });
       else if (e.code === 'Escape') onCommand('menu');
       else if (e.code === 'KeyR' && !e.repeat) onCommand('reset');
-      else if (e.code === 'KeyC' && !e.repeat) onCommand('camera');
       else return;
     }
     e.preventDefault();

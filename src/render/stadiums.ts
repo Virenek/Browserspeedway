@@ -251,10 +251,3 @@ export const STADIUMS: Partial<Record<Venue, (cfg: Config, group: THREE.Group, c
   leszno,
   wroclaw,
 };
-
-/** Widok „z trybuny”: z górnych rzędów przy prostej startowej, pod dachem. */
-export function standCamera(cfg: Config) {
-  const { venue, radius, straightWidth } = cfg.track;
-  if (venue === 'classic') return { y: 16, z: radius + straightWidth + 26 };
-  return { y: venue === 'torun' ? 13 : 9.5, z: innerRadius(cfg) + straightWidth + 16 };
-}

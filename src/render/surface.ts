@@ -66,7 +66,7 @@ function shaleTextures(size: number) {
       for (let x = 0; x < size; x++) {
         const v = y + wave(x, y) * 14 * scale;
         const groove = Math.sin((v / size) * Math.PI * 2 * 26) * 4 + Math.sin((v / size) * Math.PI * 2 * 9) * 3;
-        const grain = (Math.random() - 0.5) * 30;
+        const grain = (Math.random() - 0.5) * 20;
         const n = patches(x, y) * 20 + clumps(x, y) * 24 + fine(x, y) * 22 + groove + grain;
         // ciemniejsze miejsca są chłodniejsze, jasne bardziej rdzawe
         const warm = patches(x, y) * 10;
@@ -84,7 +84,7 @@ function shaleTextures(size: number) {
         for (let dx = -r; dx <= r; dx++) {
           if (dx * dx + dy * dy > r * r) continue;
           const i = ((y + dy + size) % size) * size + ((x + dx + size) % size);
-          const k = light ? (dy <= 0 ? 1.3 : 0.8) : 0.66;
+          const k = light ? (dy <= 0 ? 1.17 : 0.88) : 0.78;
           for (let c = 0; c < 3; c++) img.data[i * 4 + c] = img.data[i * 4 + c]! * k;
           height[i] = height[i]! + 0.55 * (1 - (dx * dx + dy * dy) / (r * r + 1));
         }
@@ -154,7 +154,7 @@ export function buildSurface(cfg: Config, detailed: boolean): THREE.Mesh {
   const material = new THREE.MeshLambertMaterial({ map, vertexColors: true, side: THREE.DoubleSide });
   if (detailed) {
     material.normalMap = normal;
-    material.normalScale.set(0.7, 0.7);
+    material.normalScale.set(0.45, 0.45);
   } else normal.dispose();
   // druga, dużo rzadsza próbka tej samej tekstury rozbija widoczne powtarzanie kafla
   material.onBeforeCompile = (shader) => {
@@ -190,7 +190,7 @@ export function grassTexture(metres: number, stripes: boolean) {
     for (let i = 0; i < 9000; i++) {
       const x = Math.random() * size;
       const y = Math.random() * size;
-      ctx.strokeStyle = Math.random() < 0.5 ? 'rgba(170,196,96,0.32)' : 'rgba(30,58,22,0.34)';
+      ctx.strokeStyle = Math.random() < 0.5 ? 'rgba(170,196,96,0.2)' : 'rgba(30,58,22,0.22)';
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x + (Math.random() - 0.5) * 4, y - 3 - Math.random() * 5);

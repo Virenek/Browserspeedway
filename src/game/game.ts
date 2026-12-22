@@ -278,7 +278,6 @@ export function startGame() {
 
   function command(c: Command) {
     if (online) {
-      if (c === 'camera') return view.toggleCamera();
       if (c === 'menu') return leaveOnline();
       if (c === 'go' && mode === 'results') {
         screens.hide();
@@ -286,7 +285,6 @@ export function startGame() {
       }
       return;
     }
-    if (c === 'camera') return view.toggleCamera();
     if (typeof c === 'object' && 'track' in c) {
       if (mode !== 'menu') return;
       setTrack(c.track);
@@ -442,7 +440,7 @@ export function startGame() {
     view.draw(seen(prev), seen(state), pending / DT, dt, views);
     // po biegu (tabela wyników) zostaje stadion, w menu i między biegami turnieju jest cisza
     audio.update(mode === 'heat', mode !== 'heat' && mode !== 'results', seen(state), view.listeners(views));
-    if (mode === 'heat') hud.update(seen(state), cfg, !view.fromStand());
+    if (mode === 'heat') hud.update(seen(state), cfg);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
