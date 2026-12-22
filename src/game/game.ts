@@ -81,10 +81,10 @@ export function startGame() {
     view.reset();
   };
 
-  const gameMode = (): GameMode => (online ? 'online' : tour ? 'turniej' : players > 1 ? 'split' : 'single');
+  const gameMode = (): GameMode => (online ? (online.msg.team ? 'mecz' : 'online') : tour ? 'turniej' : players > 1 ? 'split' : 'single');
 
   const enter = (next: Mode) => {
-    if (next === 'results' && mode === 'heat') trackHeat('finish', gameMode(), track);
+    if (next === 'results' && mode === 'heat') trackHeat('finish', gameMode(), track, online?.msg.slots.length);
     mode = next;
     hud.visible(next === 'heat');
     hud.split(players);
@@ -273,7 +273,7 @@ export function startGame() {
     prev = structuredClone(s.state);
     const moved = m.tick(controls.forPlayers(1)[0]!.sample());
     state = s.state;
-    if (state.phase === 'racing' && prev.phase !== 'racing') trackHeat('start', 'online', track);
+    if (state.phase === 'racing' && prev.phase !== 'racing') trackHeat('start', gameMode(), track, m.msg.slots.length);
     netWait = !moved && s.waiting() ? netWait + DT : 0;
     if (m.watch()) return leaveOnline('Gospodarz wyszedł. Wyścig przerwany.');
     if (!s.confirmed()) {

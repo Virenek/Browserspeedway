@@ -100,6 +100,8 @@ describe('sesje', () => {
   });
   it('przyjmują wyścig online w zdarzeniach', async () => {
     await as(null, `insert into events (type, mode, track, days) values ('start', 'online', 0, 0)`);
+    await as(null, `insert into events (type, mode, track, days, humans) values ('start', 'mecz', 0, 0, 2)`);
+    await expect(as(null, `insert into events (type, mode, days, humans) values ('start', 'mecz', 0, 5)`)).rejects.toThrow(/check constraint/);
   });
   it('zapytania raportu działają na tym schemacie', async () => {
     const sql = import.meta.glob<string>('../supabase/analityka.sql', { query: '?raw', import: 'default', eager: true });

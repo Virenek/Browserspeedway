@@ -1,7 +1,7 @@
 /** Zdarzenia i sesje bez identyfikatora gracza, zwykłym fetch: gość nie pobiera biblioteki Supabase. */
 import { ENABLED, KEY, URL_ } from './config';
 
-export type GameMode = 'single' | 'split' | 'turniej' | 'online';
+export type GameMode = 'single' | 'split' | 'turniej' | 'online' | 'mecz';
 const VISITS = 'zuzel.wizyty';
 
 function post(path: string, body: object) {
@@ -70,9 +70,10 @@ export function trackVisit() {
   trackSession();
 }
 
-export function trackHeat(type: 'start' | 'finish', mode: GameMode, track: number) {
+/** `humans`: ilu ludzi (bez botów) jedzie w biegu online; poza siecią nie ma czego zgłaszać. */
+export function trackHeat(type: 'start' | 'finish', mode: GameMode, track: number, humans?: number) {
   if (type === 'start') starts++;
   else finishes++;
-  post('events', { type, mode, track, days });
+  post('events', { type, mode, track, days, humans });
   ping();
 }
