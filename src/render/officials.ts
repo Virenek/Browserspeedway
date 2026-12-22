@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import type { Config } from '../sim/config';
 import { innerRadius, pointOnTrack, trackLength } from '../sim/track';
 import type { State } from '../sim/types';
+import { wrapAngle } from '../sim/math';
 import { standingPerson, type Outfit } from './figure';
 import { flagSignals, type Signal } from './flags';
 import { box, mesh } from './parts';
 import { createAmbulance } from './vehicles';
+import { createWalker, type Walker } from './walk';
 
 /** Człowiek w czapce przodem do +x. Model dochodzi po wczytaniu, stąd pusta grupa na start. */
 function person(outfit: Outfit, cap: number, light: boolean, ready?: (body: THREE.Object3D) => void) {
@@ -75,6 +77,8 @@ function paintFlag(kind: Cloth) {
 }
 
 const WIDTH = 0.95;
+const WALK_TIME = 1.5; // s, z taśmy na murawę
+const STEPS = 3;
 
 /** Flaga na drzewcu; uchwyt w (0, 0, 0), materiał powiewa w stronę +z. */
 function createFlag() {
@@ -124,15 +128,15 @@ function marshal(outfit: Outfit, cap: number, light: boolean): Marshal {
   return m;
 }
 
-/** Ręka z flagą: w górze i macha ósemką albo wzdłuż ciała. `side` to „r” albo „l”. */
-function arm(body: THREE.Object3D, side: 'r' | 'l', up: boolean, time: number) {
+/** Ręka z flagą: w górze i macha ósemką albo wzdłuż ciała (`sway`: wymach w marszu). `side` to „r” albo „l”. */
+function arm(body: THREE.Object3D, side: 'r' | 'l', up: boolean, time: number, sway = 0) {
   const upper = body.getObjectByName(`upperarm_${side}`)!;
   const lower = body.getObjectByName(`lowerarm_${side}`)!;
   const hand = body.getObjectByName(`hand_${side}`)!;
   const out = side === 'r' ? -1 : 1;
   const swing = Math.sin(time * 7) * 0.55;
-  raise(body, upper, lower, up ? [0.45 * out + swing * 0.5, 0.75, 0.35] : [0.2 * out, -1, 0]);
-  raise(body, lower, hand, up ? [swing, 1, 0.2 + Math.cos(time * 14) * 0.12] : [0.05 * out, -1, 0.2]);
+  raise(body, upper, lower, up ? [0.45 * out + swing * 0.5, 0.75, 0.35] : [0.2 * out, -1, sway]);
+  raise(body, lower, hand, up ? [swing, 1, 0.2 + Math.cos(time * 14) * 0.12] : [0.05 * out, -1, 0.2 + sway * 1.3]);
   return { hand, swing };
 }
 
@@ -181,7 +185,12 @@ export function createOfficials(cfg: Config, light: boolean) {
   // przed startem stoi przy krawędzi przed taśmą, po zielonym świetle schodzi na murawę
   const atTapes = spot(0.006, -0.55);
   const atLine = spot(0.006, -2.1);
+  // kierunek marszu na murawę, w tej samej konwencji co rotation.y
+  const outward = Math.atan2(atTapes.z - atLine.z, atLine.x - atTapes.x);
   let back = 0; // 0 przy taśmie, 1 na murawie
+  let facing: number | undefined;
+  let phase: State['phase'] = 'ready';
+  let walker: Walker | undefined;
 
   // zespoły medyczne przy szczytach łuków: dwoje ratowników, nosze i torba
   for (const s of [0.25, 0.75]) {
@@ -226,22 +235,38 @@ export function createOfficials(cfg: Config, light: boolean) {
         m.flag.show('red', up, t);
       });
 
-      // cofa się na murawę przy zielonym świetle i wraca przed następny start
+      // po zielonym świetle odchodzi na murawę, po falstarcie wraca; nowy bieg stawia go od razu
       const stepping = state.phase !== 'ready';
-      back = Math.min(1, Math.max(0, back + (stepping ? dt / 1.1 : -dt / 0.3)));
+      const restart = !stepping && phase !== 'ready' && phase !== 'falseStart';
+      phase = state.phase;
+      if (restart) {
+        back = 0;
+        facing = undefined;
+      }
+      const was = back;
+      back = Math.min(1, Math.max(0, back + (stepping ? dt : -dt) / WALK_TIME));
+      const walking = back !== was;
+      // rusza i staje łagodnie
+      const eased = (t: number) => t * t * (3 - 2 * t);
+      const gone = eased(back);
+      const speed = walking && dt > 0 ? Math.abs(gone - eased(was)) / dt * WALK_TIME : 0;
       const root = starter.root;
-      root.position.set(
-        atTapes.x + (atLine.x - atTapes.x) * back,
-        stepping && back < 1 ? Math.abs(Math.sin(back * 14)) * 0.035 : 0,
-        atTapes.z + (atLine.z - atTapes.z) * back,
-      );
+      root.position.set(atTapes.x + (atLine.x - atTapes.x) * gone, 0, atTapes.z + (atLine.z - atTapes.z) * gone);
       const waving = signals.starter !== 'none';
       if (waving) shown = signals.starter;
       // twarzą do nadjeżdżających, gdy macha; przed startem w stronę zawodników, potem w tor
       const oncoming = atLine.travel + Math.PI + Math.PI / 4;
-      root.rotation.y = waving || state.phase === 'ready' || state.phase === 'set' ? oncoming : atLine.out;
+      const idle = waving || state.phase === 'ready' || state.phase === 'set' ? oncoming : atLine.out;
+      // idąc patrzy przed siebie; pod koniec drogi już się obraca z powrotem
+      const target = walking && (stepping ? back < 0.85 : back > 0.15) ? outward + (stepping ? 0 : Math.PI) : idle;
+      if (facing === undefined) facing = target;
+      const turnBy = wrapAngle(target - facing);
+      facing += Math.sign(turnBy) * Math.min(Math.abs(turnBy), 7 * dt);
+      root.rotation.y = facing;
       if (!starter.body) return;
-      const { hand, swing } = arm(starter.body, 'r', waving, time);
+      walker ??= createWalker(starter.body);
+      const sway = walker.step(gone * STEPS * Math.PI, Math.min(1, speed), root);
+      const { hand, swing } = arm(starter.body, 'r', waving, time, -sway);
       starter.flag.root.position.copy(root.worldToLocal(hand.getWorldPosition(new THREE.Vector3())));
       starter.flag.root.rotation.x = waving ? swing * 0.9 : Math.PI - 0.15;
       starter.flag.root.visible = waving || shown !== 'none';
@@ -249,7 +274,7 @@ export function createOfficials(cfg: Config, light: boolean) {
       if (state.phase === 'ready') shown = 'none';
 
       disc.visible = signals.disc !== null;
-      const other = arm(starter.body, 'l', disc.visible, 0);
+      const other = arm(starter.body, 'l', disc.visible, 0, sway);
       if (signals.disc !== null) {
         discFace.color.set(colors[signals.disc] ?? '#ffffff');
         disc.position.copy(root.worldToLocal(other.hand.getWorldPosition(new THREE.Vector3())));
