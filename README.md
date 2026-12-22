@@ -149,6 +149,7 @@ Kafelek Online działa bez logowania, jeśli jest `.env` z Supabase. Lobby to Su
 poziom botów i liczbę pól (2–4); jego ustawienia są w jego danych Presence, więc dołączający je widzą.
 Logika w `src/online/room.ts`, sieć w `src/online/lobby.ts`, ekrany w `src/ui/room.ts`.
 Pokój może być prywatny (tylko kod) albo publiczny: publiczny ogłasza się na kanale `zuzel:publiczne`, a ekran Online pokazuje te z wolnymi miejscami.
+W pokoju jest czat (`src/online/chat.ts`): idzie kanałem pokoju i nigdzie nie jest zapisywany.
 Gospodarz klika Start i wszyscy jadą ten sam bieg (2–4 pola, reszta to boty). Rollback: każdy liczy całą symulację u siebie,
 sieć niesie tylko wejścia (gaz i skręt), a gdy przewidywanie rywala się myli, symulacja cofa się i liczy od nowa (`src/online/rollback.ts`).
 Paczki idą kanałem pokoju (Supabase Broadcast, `src/online/match.ts`). Kto wyjdzie w trakcie, jedzie dalej bez gazu; wyjście gospodarza kończy bieg.

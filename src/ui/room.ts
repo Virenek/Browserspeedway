@@ -1,5 +1,6 @@
 /** Ekrany Online i pokoju. Natywny <dialog> na cały ekran: Esc i fokus działają same. */
 import { NICK } from '../account/profile';
+import { addLine, CHAT_MAX, chatLine, cleanChat, type ChatLine } from '../online/chat';
 import { createRoom, joinRoom, listPublic, type Lobby } from '../online/lobby';
 import { MIN_SEATS, parseCode, seatsFor, type Mode, type PublicRoom } from '../online/room';
 import { addHeat, arrange, emptyMatch, HEATS, isLocked, isOver, swap, TEAM_NAMES, type MatchScore } from '../online/teams';
@@ -65,7 +66,17 @@ function teamsHtml(lobby: Lobby, host: boolean, picked: number | null) {
   ).join('')}</div>${hint ? `<p>${hint}</p>` : ''}`;
 }
 
-export function lobbyHtml(lobby: Lobby, picked: number | null = null) {
+const chatLinesHtml = (lines: ChatLine[]) =>
+  lines.length
+    ? lines.map((l) => `<li${l.mine ? ' class="mine"' : ''}><b>${escape(l.nick)}:</b> ${escape(l.text)}</li>`).join('')
+    : '<li><em>Napisz do pozostałych, np. żeby umówić start.</em></li>';
+
+const chatHtml = (lines: ChatLine[], closed: boolean) => `<section class="chat">
+    <ul aria-label="Czat" aria-live="polite">${chatLinesHtml(lines)}</ul>
+    <div><input name="chat" data-key="chat" aria-label="Wiadomość na czacie" maxlength="${CHAT_MAX}" autocomplete="off" enterkeyhint="send" placeholder="Wiadomość"${closed ? ' disabled' : ''}><button type="button" data-send data-key="send"${closed ? ' disabled' : ''}>Wyślij</button></div>
+  </section>`;
+
+export function lobbyHtml(lobby: Lobby, picked: number | null = null, chat: ChatLine[] = []) {
   const { state } = lobby;
   const host = state.members.find((m) => m.id === state.me)?.host ?? false;
   const { seats, waiting } = seatsFor(state.members, state.settings.max);
@@ -101,6 +112,7 @@ export function lobbyHtml(lobby: Lobby, picked: number | null = null) {
     ${team ? teamsHtml(lobby, host && !state.closed, picked) : `<ul class="seats">${rows}</ul>`}
     ${waiting.length ? `<p>Czekają: ${waiting.map((m) => escape(m.nick)).join(', ')}</p>` : ''}
     ${controls}
+    ${chatHtml(chat, state.closed)}
     <output>${state.closed ? 'Gospodarz wyszedł. Pokój jest zamknięty.' : ''}</output>
     ${
       host && !state.closed
@@ -160,6 +172,7 @@ export function createRoomDialog(
   dialog.addEventListener('keydown', (e) => e.stopPropagation());
   let lobby: Lobby | null = null;
   let busy = false;
+  let chat: ChatLine[] = [];
 
   const say = (text: string) => {
     const out = dialog.querySelector('output');
@@ -168,14 +181,46 @@ export function createRoomDialog(
   const leave = () => {
     lobby?.leave();
     lobby = null;
+    chat = [];
   };
   let picked: number | null = null;
   /** Po przerysowaniu fokus zostaje tam, gdzie był; za pierwszym razem staje na Start (Enter). */
   const draw = () => {
     if (!lobby) return;
     const key = dialog.querySelector<HTMLElement>(':focus')?.dataset.key ?? 'start';
-    dialog.innerHTML = lobbyHtml(lobby, picked);
+    // niewysłana wiadomość i kursor przeżywają przerysowanie
+    const old = dialog.querySelector<HTMLInputElement>('input[name=chat]');
+    dialog.innerHTML = lobbyHtml(lobby, picked, chat);
+    const input = dialog.querySelector<HTMLInputElement>('input[name=chat]')!;
+    if (old) {
+      input.value = old.value;
+      input.setSelectionRange(old.selectionStart, old.selectionEnd);
+    }
     dialog.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus();
+    scrollChat();
+  };
+  const scrollChat = () => {
+    const log = dialog.querySelector('.chat ul');
+    if (log) log.scrollTop = log.scrollHeight;
+  };
+  /** Nowa wiadomość podmienia samą listę, żeby nie przerywać pisania. */
+  const hear = (l: Lobby, message: unknown) => {
+    const line = chatLine(message, l.state.members, l.state.me);
+    if (!line || l !== lobby) return;
+    chat = addLine(chat, line);
+    const log = dialog.querySelector('.chat ul');
+    if (log) log.innerHTML = chatLinesHtml(chat);
+    scrollChat();
+  };
+  const sendChat = () => {
+    const input = dialog.querySelector<HTMLInputElement>('input[name=chat]');
+    const text = cleanChat(input?.value);
+    if (!lobby || !input || !text) return;
+    const message = { t: 'chat', id: lobby.state.me, text };
+    lobby.send(message);
+    hear(lobby, message); // własne wiadomości nie wracają z serwera
+    input.value = '';
+    input.focus();
   };
 
   let stopList: (() => void) | null = null;
@@ -210,6 +255,7 @@ export function createRoomDialog(
     const copy = t.closest<HTMLElement>('[data-copy]');
     if (copy) return void navigator.clipboard?.writeText(copy.dataset.copy!).then(() => (copy.textContent = 'Skopiowano'));
     if (t.closest('[data-leave]')) return exitRoom();
+    if (t.closest('[data-send]')) return sendChat();
     const seat = t.closest<HTMLElement>('[data-seat]');
     if (seat && lobby) {
       const to = Number(seat.dataset.seat);
@@ -227,6 +273,13 @@ export function createRoomDialog(
       return draw();
     }
     if (t.closest('[data-close]')) dialog.close();
+  });
+  // Enter na czacie wysyła wiadomość, a nie startuje biegu
+  dialog.addEventListener('keydown', (e) => {
+    const input = e.target as HTMLInputElement;
+    if (e.key !== 'Enter' || input.name !== 'chat') return;
+    e.preventDefault();
+    if (!e.isComposing) sendChat();
   });
   // Esc w pokoju wraca na ekran Online, a nie do startu
   dialog.addEventListener('cancel', (e) => {
@@ -268,6 +321,7 @@ export function createRoomDialog(
       if (!dialog.open) return l.leave(); // okno zamknięto w trakcie łączenia
       lobby = l;
       hooks.onLobby(l);
+      l.onMessage((m) => hear(l, m));
       stopListing();
       if (!code) l.configure({ ...defaults(), ...modePatch(data.get('mode') as Mode), public: data.get('public') !== null });
       draw();
@@ -313,6 +367,7 @@ export function createRoomDialog(
       if (!lobby || dialog.open) return;
       draw();
       dialog.showModal();
+      scrollChat(); // przed otwarciem okna lista nie ma wysokości
     },
     /** Wychodzi z pokoju i zamyka okno. */
     leave() {
