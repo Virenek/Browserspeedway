@@ -12,6 +12,14 @@ export const TILES = [
   { title: 'Profil', desc: 'Nick, kraj i kevlar.' },
 ];
 
+/** Na telefonie nie ma gry we dwóch; pełne zawody mają za to własny kafelek. */
+const PHONE_TILES = [
+  { title: 'Sam', desc: 'Jeden bieg z trzema rywalami.' },
+  { title: 'Turniej', desc: 'Pełne zawody indywidualne.' },
+  TILES[2]!,
+  TILES[3]!,
+];
+
 export const FORMATS = ['Jeden bieg', 'Pełne zawody'];
 /** w tej samej kolejności co CHOICES w render/quality.ts */
 export const QUALITY = ['Auto', 'Niska', 'Średnia', 'Wysoka'];
@@ -32,6 +40,8 @@ export interface MenuView {
   quality?: number;
   /** null: gość; nick albo „Konto”; brak pola: konta wyłączone */
   account?: string | null;
+  /** układ telefonu */
+  phone?: boolean;
 }
 
 const HELP = `
@@ -52,13 +62,26 @@ const HELP = `
     </div>
   </div>`;
 
+const TOUCH_HELP = `
+  <div class="help" role="dialog" aria-label="Sterowanie">
+    <div class="sheet">
+      <h2>Sterowanie</h2>
+      <dl>
+        <dt>START</dt><dd>rusz, gdy taśma pójdzie w górę; dalej silnik ciągnie sam</dd>
+        <dt>◀ ▶</dt><dd>skręt; im dłużej trzymasz, tym głębiej</dd>
+        <dt>Góra</dt><dd>widok z kamery i menu</dd>
+      </dl>
+      <button data-help>Zamknij</button>
+    </div>
+  </div>`;
+
 const seg = (label: string, key: string, names: string[], chosen: number) =>
-  `<div class="seg" role="group" aria-label="${label}"><span class="label">${label}</span><div>${names
+  `<div class="seg seg-${key}" role="group" aria-label="${label}"><span class="label">${label}</span><div>${names
     .map((name, i) => `<button data-${key}="${i}" aria-pressed="${i === chosen}">${name}</button>`)
     .join('')}</div></div>`;
 
 function tile(v: MenuView, i: number) {
-  const t = TILES[i]!;
+  const t = (v.phone ? PHONE_TILES : TILES)[i]!;
   // Online i Profil potrzebują serwera
   const off = i === 2 ? !ENABLED : i === 3 && v.account === undefined;
   const desc = i === 3 && v.account ? `Zalogowany: ${escape(v.account)}` : t.desc;
@@ -68,17 +91,25 @@ function tile(v: MenuView, i: number) {
   </button>`;
 }
 
+const PRIVACY = '<a class="privacy" href="prywatnosc.html" target="_blank">Polityka prywatności</a>';
+
 function home(v: MenuView) {
-  return `<div class="tools">
+  const tools = v.phone
+    ? ''
+    : `<div class="tools">
       <button data-help aria-label="Sterowanie" title="Sterowanie">?</button>
       <button data-sound aria-pressed="${!v.muted}" aria-label="Dźwięk" title="Dźwięk (M)">${v.muted ? '<s>♪</s>' : '♪'}</button>
-    </div>
+    </div>`;
+  const foot = v.phone
+    ? `<div class="foot">${PRIVACY}<button data-help>? Pomoc</button><button data-sound aria-pressed="${!v.muted}">Dźwięk: ${v.muted ? 'wył.' : 'wł.'}</button></div>`
+    : PRIVACY;
+  return `${tools}
     <h1>Żużel</h1>
     <div class="field">
       <div class="tape" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="gates">${TILES.map((_, i) => tile(v, i)).join('')}</div>
     </div>
-    <a class="privacy" href="prywatnosc.html" target="_blank">Polityka prywatności</a>`;
+    ${foot}`;
 }
 
 const keys = (side: string, who: string, start: string, turn: string) =>
@@ -86,13 +117,16 @@ const keys = (side: string, who: string, start: string, turn: string) =>
 
 function setup(v: MenuView) {
   const duo = v.view === 'duo';
+  const tour = v.phone && v.format === 1;
   const extra = duo
     ? `<div class="players">${keys('left', 'Lewa połowa', 'W', 'A D')}${keys('right', 'Prawa połowa', 'Spacja', '← →')}</div>`
-    : `${seg('Zawody', 'format', FORMATS, v.format)}<p class="note">${NOTES[v.format]}</p>`;
+    : v.phone
+      ? ''
+      : `${seg('Zawody', 'format', FORMATS, v.format)}<p class="note">${NOTES[v.format]}</p>`;
   const tracks = TRACKS.map((t) => `${t.name}<small>${t.desc}</small>`);
-  return `<button class="back" data-back>‹ Wstecz (Esc)</button>
+  return `<button class="back" data-back>‹ Wstecz <span class="key">(Esc)</span></button>
     <div class="panel">
-      <h2 class="${duo ? 'blue' : 'red'}">${duo ? 'We dwóch' : 'Sam'}</h2>
+      <h2 class="${duo || tour ? 'blue' : 'red'}">${duo ? 'We dwóch' : tour ? 'Turniej' : 'Sam'}</h2>
       ${extra}
       ${seg('Rywale', 'level', LEVELS, v.levels[duo ? 1 : 0]!)}
       ${seg('Tor', 'track', tracks, v.track ?? 0)}
@@ -103,4 +137,4 @@ function setup(v: MenuView) {
 }
 
 export const menuHtml = (v: MenuView) =>
-  `<div class="menu">${v.view === 'home' ? home(v) : setup(v)}</div>${v.help ? HELP : ''}`;
+  `<div class="menu">${v.view === 'home' ? home(v) : setup(v)}</div>${v.help ? (v.phone ? TOUCH_HELP : HELP) : ''}`;

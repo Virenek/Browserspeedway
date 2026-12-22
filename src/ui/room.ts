@@ -24,8 +24,8 @@ const choice = (label: string, name: string, names: string[], selected: number, 
     .join('')}</div></div>`;
 
 const screen = (leave: 'data-leave' | 'data-close', body: string) => `<form>
-  <button type="button" class="back" ${leave}>‹ ${leave === 'data-leave' ? 'Wyjdź z pokoju' : 'Wstecz'} (Esc)</button>
-  <div class="panel">${body}</div>
+  <button type="button" class="back" ${leave}>‹ ${leave === 'data-leave' ? 'Wyjdź<span class="key"> z pokoju</span>' : 'Wstecz'} <span class="key">(Esc)</span></button>
+  <div class="panel ${leave === 'data-leave' ? 'lobby' : 'entry'}">${body}</div>
 </form>`;
 
 const MODES: { value: Mode; title: string; desc: string }[] = [
@@ -76,7 +76,9 @@ const chatHtml = (lines: ChatLine[], closed: boolean) => `<section class="chat">
     <div><input name="chat" data-key="chat" aria-label="Wiadomość na czacie" maxlength="${CHAT_MAX}" autocomplete="off" enterkeyhint="send" placeholder="Wiadomość"${closed ? ' disabled' : ''}><button type="button" data-send data-key="send"${closed ? ' disabled' : ''}>Wyślij</button></div>
   </section>`;
 
-export function lobbyHtml(lobby: Lobby, picked: number | null = null, chat: ChatLine[] = []) {
+const chatLabel = (unread: number) => (unread ? `Czat · ${unread}` : 'Czat');
+
+export function lobbyHtml(lobby: Lobby, picked: number | null = null, chat: ChatLine[] = [], unread = 0) {
   const { state } = lobby;
   const host = state.members.find((m) => m.id === state.me)?.host ?? false;
   const { seats, waiting } = seatsFor(state.members, state.settings.max);
@@ -108,15 +110,18 @@ export function lobbyHtml(lobby: Lobby, picked: number | null = null, chat: Chat
   return screen(
     'data-leave',
     `<div class="room-code"><small>Kod pokoju</small><strong>${state.code}</strong><button type="button" data-copy="${state.code}" data-key="copy">Kopiuj kod</button></div>
+    <button type="button" class="chat-toggle" data-chat data-key="chat-toggle">${chatLabel(unread)}</button>
+    <div class="room-left">
     ${score}
     ${team ? teamsHtml(lobby, host && !state.closed, picked) : `<ul class="seats">${rows}</ul>`}
     ${waiting.length ? `<p>Czekają: ${waiting.map((m) => escape(m.nick)).join(', ')}</p>` : ''}
-    ${controls}
+    </div>
+    <div class="room-right">${controls}</div>
     ${chatHtml(chat, state.closed)}
     <output>${state.closed ? 'Gospodarz wyszedł. Pokój jest zamknięty.' : ''}</output>
     ${
       host && !state.closed
-        ? `<button class="primary" data-key="start">${startLabel} (Enter)</button>${
+        ? `<button class="primary" data-key="start">${startLabel} <span class="key">(Enter)</span></button>${
             team && isLocked(match) ? '<button type="button" class="link" data-abort>Przerwij mecz</button>' : ''
           }`
         : `<button type="button" class="primary" disabled>${state.closed ? 'Pokój zamknięty' : 'Czekaj na gospodarza'}</button>`
@@ -173,6 +178,12 @@ export function createRoomDialog(
   let lobby: Lobby | null = null;
   let busy = false;
   let chat: ChatLine[] = [];
+  let unread = 0; // wiadomości przy zwiniętym czacie (telefon)
+
+  const showUnread = () => {
+    const button = dialog.querySelector('[data-chat]');
+    if (button) button.textContent = chatLabel(unread);
+  };
 
   const say = (text: string) => {
     const out = dialog.querySelector('output');
@@ -182,6 +193,8 @@ export function createRoomDialog(
     lobby?.leave();
     lobby = null;
     chat = [];
+    unread = 0;
+    dialog.classList.remove('chat-open');
   };
   let picked: number | null = null;
   /** Po przerysowaniu fokus zostaje tam, gdzie był; za pierwszym razem staje na Start (Enter). */
@@ -190,7 +203,7 @@ export function createRoomDialog(
     const key = dialog.querySelector<HTMLElement>(':focus')?.dataset.key ?? 'start';
     // niewysłana wiadomość i kursor przeżywają przerysowanie
     const old = dialog.querySelector<HTMLInputElement>('input[name=chat]');
-    dialog.innerHTML = lobbyHtml(lobby, picked, chat);
+    dialog.innerHTML = lobbyHtml(lobby, picked, chat, unread);
     const input = dialog.querySelector<HTMLInputElement>('input[name=chat]')!;
     if (old) {
       input.value = old.value;
@@ -208,6 +221,10 @@ export function createRoomDialog(
     const line = chatLine(message, l.state.members, l.state.me);
     if (!line || l !== lobby) return;
     chat = addLine(chat, line);
+    if (!line.mine && !dialog.classList.contains('chat-open')) {
+      unread++;
+      showUnread();
+    }
     const log = dialog.querySelector('.chat ul');
     if (log) log.innerHTML = chatLinesHtml(chat);
     scrollChat();
@@ -256,6 +273,12 @@ export function createRoomDialog(
     if (copy) return void navigator.clipboard?.writeText(copy.dataset.copy!).then(() => (copy.textContent = 'Skopiowano'));
     if (t.closest('[data-leave]')) return exitRoom();
     if (t.closest('[data-send]')) return sendChat();
+    if (t.closest('[data-chat]')) {
+      dialog.classList.toggle('chat-open');
+      unread = 0;
+      scrollChat();
+      return showUnread();
+    }
     const seat = t.closest<HTMLElement>('[data-seat]');
     if (seat && lobby) {
       const to = Number(seat.dataset.seat);
@@ -418,9 +441,9 @@ export function onlineResultsHtml(
     <h2>Wyniki biegu</h2>
     <table><tr><th></th><th>Zawodnik</th><th>Czas</th><th>Najlepsze okr.</th></tr>${rows}</table>
     <div class="row">
-      <button class="main" data-command="go">${more && host ? 'Następny bieg (Enter)' : 'Wróć do pokoju (Enter)'}</button>
-      ${more && host ? '<button data-command="reset">Do pokoju (R)</button>' : ''}
-      <button data-command="menu">Wyjdź z pokoju (Esc)</button>
+      <button class="main" data-command="go">${more && host ? 'Następny bieg' : 'Wróć do pokoju'} <span class="key">(Enter)</span></button>
+      ${more && host ? '<button data-command="reset">Do pokoju <span class="key">(R)</span></button>' : ''}
+      <button data-command="menu">Wyjdź z pokoju <span class="key">(Esc)</span></button>
     </div>
     <p>${more && host ? '' : host ? 'Kolejny bieg zaczniesz przyciskiem Start w pokoju.' : 'Gospodarz zaczyna kolejny bieg.'}</p></div>`;
 }

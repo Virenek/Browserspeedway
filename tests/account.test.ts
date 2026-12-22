@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addActive, isReturn, visit } from '../src/account/analytics';
+import { addActive, isReturn, platformOf, visit } from '../src/account/analytics';
 import { applyProfile, NICK } from '../src/account/profile';
 import { merge, stable } from '../src/account/sync';
 import { ENTRANTS } from '../src/competition/riders';
@@ -39,6 +39,16 @@ describe('powroty', () => {
     const saved = { first: '2026-12-20', last: '2026-12-21' };
     expect(isReturn(saved, '2026-12-22', 0)).toBe(true);
     expect(isReturn(saved, '2026-12-21', 0)).toBe(false);
+  });
+});
+
+describe('platforma w statystykach', () => {
+  it('odróżnia komputer, Androida i sprzęt Apple z dotykiem', () => {
+    expect(platformOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10)).toBe('komputer');
+    expect(platformOf('Mozilla/5.0 (Linux; Android 10; K)', 5)).toBe('android');
+    expect(platformOf('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5)).toBe('ios');
+    expect(platformOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5)).toBe('ios');
+    expect(platformOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 0)).toBe('komputer');
   });
 });
 

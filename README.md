@@ -54,6 +54,14 @@ także szerokości) to szacunek. Wymiary siedzą w `src/sim/tracks.ts`.
   gospodarz automatycznie powtarza bieg; dalszych upadków się nie powtarza.
 - **R** – od nowa, **Esc** – menu, **P** – panel strojenia (tylko wersja deweloperska)
 
+## Telefon
+Gdy głównym wskaźnikiem jest palec (`pointer: coarse`), gra pokazuje przyciski i układ telefonu (`src/ui/device.ts`,
+`src/ui/touch.ts`, `src/ui/mobile.css`): strzałki pod kciukami, **START** na środku (po ruszeniu znika), u góry widok
+kamery i menu. W menu są Sam, Turniej, Online i Profil (bez gry we dwóch). Gra się w poziomie. Android przechodzi na
+pełny ekran po wybraniu kafla w menu; iPhone ma go tylko z ikony na ekranie początkowym
+(`public/manifest.webmanifest`). Laptop z dotykiem dostaje przyciski po dotknięciu. Na komputerze układ telefonu
+włącza `?dotyk` w adresie (tylko `npm run dev`).
+
 ## Split screen
 Dwóch graczy i dwóch rywali, ekran podzielony na pół.
 
@@ -88,7 +96,7 @@ do schowka jako JSON; na stałe wpisuje się je w `src/sim/config.ts`.
 ## Układ kodu
 - `src/sim/` – symulacja 120 Hz, bez Three.js i DOM (rywale w `sim/ai/`)
 - `src/competition/` – zawodnicy, program biegów, punkty, zapis i worker liczący biegi botów
-- `src/input/` – klawiatura → `{ throttle, steer }`
+- `src/input/` – klawiatura i przyciski dotykowe → `{ throttle, steer }`
 - `src/render/` – Three.js, tylko czyta stan
 - `src/game/` – pętla i stany gry
 - `src/ui/` – HUD i panel
@@ -116,7 +124,7 @@ Po zamierzonej zmianie fizyki: podbij `SIM_VERSION` i uruchom `npm run golden`.
 
 ## Stan
 MVP gotowe: menu, start spod taśmy, 4 okrążenia, 3 rywali i kolizje, wyniki, tor 400 m (14/20 m).
-Później: sterowanie dotykowe, pełny mecz (15 biegów, 3-2-1-0), zmienna nawierzchnia (`getGrip`).
+Później: pełny mecz (15 biegów, 3-2-1-0), zmienna nawierzchnia (`getGrip`).
 
 
 ## Zasoby

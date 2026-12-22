@@ -2,6 +2,7 @@ import { ENABLED } from '../account/config';
 import type { Command } from '../input/keyboard';
 import { standings } from '../sim/sim';
 import type { State } from '../sim/types';
+import { phone } from './device';
 import { TRACKS } from '../sim/tracks';
 import { menuHtml, TILES, type MenuView } from './menu';
 import './menu.css';
@@ -13,14 +14,14 @@ interface Sound {
   onChange(listener: () => void): void;
 }
 
-const AGAIN = '<button class="main" data-command="reset">Powtórz bieg (Enter)</button>';
+const AGAIN = '<button class="main" data-command="reset">Powtórz bieg <span class="key">(Enter)</span></button>';
 const STOPPED = {
   bend: { title: 'Bieg przerwany', text: 'Upadek w pierwszym łuku. Powtórka w pełnej obsadzie.', buttons: AGAIN },
   own: { title: 'Upadek', text: 'Możesz od razu powtórzyć ten bieg.', buttons: `${AGAIN}<button data-command="results">Zobacz wyniki</button>` },
   tournament: {
     title: 'Upadek',
     text: 'Masz jedną powtórkę na cały turniej. Bez niej ten bieg kończysz z zerem punktów.',
-    buttons: '<button class="main" data-command="go">Przyjmij 0 punktów (Enter)</button><button data-command="reset">Wykorzystaj powtórkę (R)</button>',
+    buttons: '<button class="main" data-command="go">Przyjmij 0 punktów <span class="key">(Enter)</span></button><button data-command="reset">Wykorzystaj powtórkę <span class="key">(R)</span></button>',
   },
 };
 
@@ -33,7 +34,7 @@ export function createScreens(
   graphics: { chosen: number; choose(index: number): void },
 ) {
   const root = document.getElementById('screen')!;
-  const menu: MenuView & { track: number } = { view: 'home', tile: 0, format: 0, track: 0, levels: [level, level], muted: false, help: false, quality: graphics.chosen };
+  const menu: MenuView & { track: number } = { view: 'home', tile: 0, format: 0, track: 0, levels: [level, level], muted: false, help: false, quality: graphics.chosen, phone };
   let inMenu = false;
 
   const show = (html: string) => {
@@ -45,12 +46,13 @@ export function createScreens(
     menu.tile = (tile + TILES.length) % TILES.length;
     drawMenu();
   };
-  /** Kafelek: dwa pierwsze to ekrany menu, dwa następne mają własne okna. */
+  /** Kafelek: dwa pierwsze to ekrany menu, dwa następne mają własne okna. Na telefonie drugi to Turniej. */
   const enterTile = (tile: number) => {
     pickTile(tile);
     if (menu.tile === 2) return ENABLED ? open.online() : undefined;
     if (menu.tile === 3) return menu.account === undefined ? undefined : open.profile();
-    menu.view = menu.tile === 1 ? 'duo' : 'solo';
+    menu.view = menu.tile === 1 && !phone ? 'duo' : 'solo';
+    if (phone) menu.format = menu.tile;
     drawMenu();
   };
   const back = () => {
@@ -155,7 +157,7 @@ export function createScreens(
       show(`<div class="card">
         <h2>${title}</h2>
         <p>${text}</p>
-        <div class="row">${buttons}${kind === 'tournament' ? '' : '<button data-command="menu">Menu (Esc)</button>'}</div></div>`);
+        <div class="row">${buttons}${kind === 'tournament' ? '' : '<button data-command="menu">Menu <span class="key">(Esc)</span></button>'}</div></div>`);
     },
     results(state: State, players: number) {
       inMenu = false;
@@ -172,8 +174,8 @@ export function createScreens(
         <h2>Wyniki biegu</h2>
         <table><tr><th></th><th>Zawodnik</th><th>Czas</th><th>Najlepsze okr.</th></tr>${rows}</table>
         <div class="row">
-          <button class="main" data-command="go">Następny bieg (Enter)</button>
-          <button data-command="menu">Menu (Esc)</button>
+          <button class="main" data-command="go">Następny bieg <span class="key">(Enter)</span></button>
+          <button data-command="menu">Menu <span class="key">(Esc)</span></button>
         </div></div>`);
     },
   };

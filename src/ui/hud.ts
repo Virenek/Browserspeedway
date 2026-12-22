@@ -65,7 +65,8 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
   let shownOrder = '';
   // lewy gracz w split screenie ma W, pozostali spację
   const left = players > 1 && me === 0;
-  const startKey = left ? 'W' : 'Spacja';
+  // na dotyku zamiast klawiszy są przyciski z src/ui/touch.ts
+  const touching = () => players === 1 && document.documentElement.classList.contains('touch');
   // strzałka na zawodnika, w jego kolorze
   const arrows = RIDERS.map(() => {
     const el = document.createElement('div');
@@ -86,7 +87,8 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
     const b = state.bikes[me]!;
     // wyniki od razu dopiero wtedy, gdy żaden gracz już nie jedzie
     const allDone = state.bikes.slice(0, players).every((o) => isOut(o) || o.finishTime !== null);
-    const skip = allDone ? '\nEnter: wyniki · R: od nowa' : '';
+    const startKey = touching() ? 'START' : left ? 'W' : 'Spacja';
+    const skip = allDone && !touching() ? '\nEnter: wyniki · R: od nowa' : '';
     if (state.phase === 'falseStart') {
       const who = players > 1 ? `\n${state.offender === me ? 'Twój' : heat.cast[state.offender!]!.name}` : '';
       return `Falstart! ${heat.falseStart}${who}`;
@@ -97,7 +99,7 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
       if (state.bikes.some((o) => o.fallen && inFirstBend(cfg, o))) return 'Bieg przerwany\nUpadek w pierwszym łuku, powtórka';
       if (b.fallen) return 'Upadek!\nCzekamy na resztę';
     }
-    if (b.finishTime !== null) return `Meta!${skip || ' Czekamy na resztę'}`;
+    if (b.finishTime !== null) return `Meta!${skip || (allDone && touching() ? '' : ' Czekamy na resztę')}`;
     if (b.excluded) return `Wykluczenie! Przekroczona wewnętrzna linia${skip}`;
     if (b.fallen) return `Upadek!${skip}`;
     const keys = players > 1 ? `\n${startKey}: start · ${left ? 'A D' : '← →'}: skręt` : '';

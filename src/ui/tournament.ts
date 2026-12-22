@@ -28,12 +28,12 @@ const heatTable = (result: Result) =>
 export const heatHtml = (title: string, result: Result) => `<div class="card">
   <h2>${title}: wyniki</h2>${heatTable(result)}
   <div class="row">
-    <button class="main" data-command="go">Dalej (Enter)</button>
-    <button data-command="menu">Menu (Esc)</button>
+    <button class="main" data-command="go">Dalej <span class="key">(Enter)</span></button>
+    <button data-command="menu">Menu <span class="key">(Esc)</span></button>
   </div></div>`;
 
 export const computingHtml = (heat: Heat) =>
-  `<div class="card"><h2>${heat.title}</h2><p>Jadą rywale…</p><div class="row"><button data-command="menu">Menu (Esc)</button></div></div>`;
+  `<div class="card"><h2>${heat.title}</h2><p>Jadą rywale…</p><div class="row"><button data-command="menu">Menu <span class="key">(Esc)</span></button></div></div>`;
 
 function standingsHtml(t: Tournament) {
   const rows = classification(t)
@@ -64,8 +64,8 @@ export function tournamentHtml(t: Tournament) {
     <div class="columns">${standingsHtml(t)}<div>${side}</div></div>
     <p class="hint">Po 20 biegach miejsca 1–2 jadą w finale, a 3–6 w barażu o dwa pozostałe miejsca.</p>
     <div class="row">
-      ${heat ? '<button class="main" data-command="go">Pod taśmę (Enter)</button>' : ''}
-      <button data-command="menu">Menu (Esc)</button>
+      ${heat ? '<button class="main" data-command="go">Pod taśmę <span class="key">(Enter)</span></button>' : ''}
+      <button data-command="menu">Menu <span class="key">(Esc)</span></button>
       <button data-abandon>${heat ? 'Porzuć turniej' : 'Nowy turniej'}</button>
     </div></div>`;
 }
