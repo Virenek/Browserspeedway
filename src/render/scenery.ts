@@ -6,8 +6,11 @@ import { createCrowd } from './crowd';
 import { buildLandscape } from './landscape';
 import { buildTorun } from './torun';
 import { createOfficials } from './officials';
+import { createScoreboard } from './scoreboard';
 import { bake, box, mesh, pick } from './parts';
+import type { Profile } from './quality';
 import { STADIUMS } from './stadiums';
+import { createTractor } from './vehicles';
 
 // wygląd, nie symulacja: tu wolno używać Math.random
 
@@ -28,33 +31,14 @@ function paddock(group: THREE.Group, z: number) {
   }
 }
 
-/** Ciągnik z broną do równania toru, czeka na murawie. */
-function tractor(group: THREE.Group, x: number, z: number) {
-  const t = new THREE.Group();
-  t.position.set(x, 0, z);
-  group.add(t);
-  box(t, 0x2f7d3a, [2.2, 0.7, 1.2], 0.3, 1.05, 0);
-  box(t, 0x222428, [1.1, 0.9, 1.1], -0.4, 1.85, 0);
-  box(t, 0x2f7d3a, [1.3, 0.08, 1.2], -0.4, 2.35, 0);
-  for (const [wx, r] of [
-    [-0.8, 0.75],
-    [1.1, 0.45],
-  ] as const) {
-    const wheel = new THREE.CylinderGeometry(r, r, 0.35, 14);
-    for (const side of [-0.8, 0.8]) mesh(t, wheel, 0x17171a, wx, r, side).rotation.x = Math.PI / 2;
-  }
-  box(t, 0x8b909a, [0.5, 0.15, 2.8], -2.1, 0.3, 0);
-  for (let k = -6; k <= 6; k++) box(t, 0x55585e, [0.08, 0.28, 0.05], -2.1, 0.14, k * 0.21);
-}
-
-export function createScenery(cfg: Config) {
+export function createScenery(cfg: Config, profile: Profile) {
   const group = new THREE.Group();
   const { straightLength: L, straightWidth: width, bendWidth } = cfg.track;
   const fence = innerRadius(cfg) + width;
   const end = L / 2 + innerRadius(cfg) + bendWidth; // najdalszy punkt łuku
 
   const classic = cfg.track.venue === 'classic';
-  const crowd = createCrowd();
+  const crowd = createCrowd(profile.lightCrowd, profile.crowd);
   group.add(crowd.group);
   if (classic) {
     crowd.stand(L, 0, fence + 5, 0, false, 5); // niska i bez dachu, bo stąd patrzy kamera „z trybuny”
@@ -65,11 +49,18 @@ export function createScenery(cfg: Config) {
   } else if (cfg.track.venue === 'torun') buildTorun(cfg, group, crowd);
   else STADIUMS[cfg.track.venue]!(cfg, group, crowd);
 
-  const officials = createOfficials(cfg);
+  // po sklejeniu reszty, bo ekran ma własne płótno i ramę
+  const scoreboard = createScoreboard(cfg);
+
+  const officials = createOfficials(cfg, profile.lightCrowd);
   group.add(officials.group);
-  group.add(buildLandscape());
+  const landscape = buildLandscape(profile.trees);
+  group.add(landscape);
   if (classic) paddock(group, -(fence + 27));
-  tractor(group, L / 2 - 10, innerRadius(cfg) - 16);
+  const tractor = createTractor();
+  tractor.position.set(L / 2 - 10, 0, innerRadius(cfg) - 16);
+  tractor.rotation.y = 0.5;
+  group.add(tractor);
 
   // maszty oświetleniowe z baterią lamp (pozostałe stadiony stawiają własne)
   for (const sx of classic ? [-1, 1] : []) {
@@ -101,14 +92,18 @@ export function createScenery(cfg: Config) {
 
   // flagi falują, sędziowie się ruszają; reszta stoi w miejscu
   bake(group, [...flags, ...officials.moving]);
+  group.add(scoreboard.group);
 
   let time = 0;
   return {
     group,
-    update(state: State, dt: number) {
+    /** tło i publiczność: za daleko albo za drogie, żeby rzucały cień */
+    distant: [landscape, crowd.group] as THREE.Object3D[],
+    update(state: State, dt: number, colors: string[]) {
       time += dt;
       crowd.update(state, dt);
-      officials.update(state, dt);
+      officials.update(state, dt, colors);
+      scoreboard.update(state, colors);
       flags.forEach((flag, i) => {
         const p = flag.geometry.getAttribute('position');
         for (let k = 0; k < p.count; k++) {

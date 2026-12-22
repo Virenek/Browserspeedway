@@ -6,6 +6,7 @@ import { around, buildStands, type Tier } from './bowl';
 import type { createCrowd } from './crowd';
 import { box, mesh, pick } from './parts';
 import { ribbon } from './ribbon';
+import { brickTexture, concreteTexture } from './textures';
 
 /*
  * Otwarte stadiony: Rybnik, Leszno i Wrocław, odtworzone na oko ze zdjęć.
@@ -15,6 +16,11 @@ import { ribbon } from './ribbon';
 type Crowd = ReturnType<typeof createCrowd>;
 
 const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
+/** Mur z fakturą: cegła albo beton, pomalowany na `color`. */
+function wall(color: number, texture: THREE.Texture, repeatY = 1) {
+  texture.repeat.set(6, repeatY);
+  return new THREE.MeshLambertMaterial({ map: texture, color, side: THREE.DoubleSide });
+}
 const at = (out: number, h: number) => ({ off: 'outer' as const, h, out });
 const half = (cfg: Config) => cfg.track.straightLength / 2;
 /** prosta startowa leży po stronie +z */
@@ -168,7 +174,7 @@ function rybnik(cfg: Config, group: THREE.Group, crowd: Crowd) {
     full: 0.25,
   });
   embankment(cfg, group, tier, ...span);
-  group.add(ribbon(cfg, at(4.8, 0), at(4.8, 1.3), lambert(0x6b2a2a), ...span));
+  group.add(ribbon(cfg, at(4.8, 0), at(4.8, 1.3), wall(0x9a4440, concreteTexture(), 0.5), ...span));
   // czerwone barierki w połowie trybun
   group.add(ribbon(cfg, at(12, 4.3), at(12, 4.42), lambert(0xa8242c), ...span));
   for (const p of around(cfg, 12, 2.5)) {
@@ -177,7 +183,7 @@ function rybnik(cfg: Config, group: THREE.Group, crowd: Crowd) {
   }
   // jasny mur na koronie wału, a za nim las
   const top = tier.h + (tier.rows - 1) * tier.rise;
-  group.add(ribbon(cfg, at(24, 0), at(24, top + 3.4), lambert(0xe4e0c8), ...span));
+  group.add(ribbon(cfg, at(24, 0), at(24, top + 3.4), wall(0xe4e0c8, concreteTexture(), 2), ...span));
   mainStand(cfg, group, width);
   for (let i = 0; i < 260; i++) {
     const x = (Math.random() - 0.5) * (L + 90);
@@ -198,7 +204,7 @@ function leszno(cfg: Config, group: THREE.Group, crowd: Crowd) {
     full: 0.32,
   });
   embankment(cfg, group, tier);
-  group.add(ribbon(cfg, at(5.5, 0), at(5.5, 1.2), lambert(0xc9c4b8)));
+  group.add(ribbon(cfg, at(5.5, 0), at(5.5, 1.2), wall(0xd8d3c6, concreteTexture(), 0.5)));
   group.add(ribbon(cfg, at(5.4, 1.2), at(5.4, 2), lambert(0x1f5fc0)));
   // niebieski budynek z wieżą sędziowską przy prostej startowej
   const z = side(cfg, 26);
@@ -224,11 +230,11 @@ function wroclaw(cfg: Config, group: THREE.Group, crowd: Crowd) {
     color: ({ x, z }) => (covered(x, z) ? 0x9aa0a8 : blocks[Math.floor((x + 200) / 9) % 3]!),
     full: 0.3,
   });
-  group.add(ribbon(cfg, at(4.8, 0), at(4.8, 1.5), lambert(0xd8d3c8)));
+  group.add(ribbon(cfg, at(4.8, 0), at(4.8, 1.5), wall(0xe0dbd0, concreteTexture(), 0.5)));
   // ceglany mur zewnętrzny z jasnym gzymsem
   const top = tier.h + (tier.rows - 1) * tier.rise;
   const last = tier.d + tier.rows * 1.5;
-  group.add(ribbon(cfg, at(last, 0), at(last, top + 0.6), lambert(0xa4503a)));
+  group.add(ribbon(cfg, at(last, 0), at(last, top + 0.6), wall(0xd9a08c, brickTexture(), 3)));
   group.add(ribbon(cfg, at(last - 0.1, top + 0.6), at(last - 0.1, top + 1.1), lambert(0xe6e0d2)));
   // biały dach od strony startu, zachodzący na oba łuki
   roof(cfg, group, -0.22, 0.22, { front: 6, back: 21, h: 11, color: 0xeef0f2, edge: 0xc9ccd2 });

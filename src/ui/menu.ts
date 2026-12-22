@@ -13,6 +13,8 @@ export const TILES = [
 ];
 
 export const FORMATS = ['Jeden bieg', 'Pełne zawody'];
+/** w tej samej kolejności co CHOICES w render/quality.ts */
+export const QUALITY = ['Auto', 'Niska', 'Średnia', 'Wysoka'];
 const NOTES = ['4 okrążenia przeciwko trzem rywalom.', '16 zawodników, 20 biegów, potem baraż i finał.'];
 
 export interface MenuView {
@@ -26,6 +28,8 @@ export interface MenuView {
   track?: number;
   muted: boolean;
   help: boolean;
+  /** indeks w QUALITY */
+  quality?: number;
   /** null: gość; nick albo „Konto”; brak pola: konta wyłączone */
   account?: string | null;
 }
@@ -93,6 +97,7 @@ function setup(v: MenuView) {
       ${extra}
       ${seg('Rywale', 'level', LEVELS, v.levels[duo ? 1 : 0]!)}
       ${seg('Tor', 'track', tracks, v.track ?? 0)}
+      ${seg('Grafika', 'quality', QUALITY, v.quality ?? 0)}
       <button class="start" data-command="go"><span>Pod taśmę</span><kbd>Enter ↵</kbd></button>
       ${duo ? '' : soonHtml('ranking', 'ghost')}
     </div>`;

@@ -6,6 +6,9 @@ import type { Bike, State } from '../sim/types';
 import { RIDERS, type Look } from '../ui/riders';
 import { createBikeModel, type BikeModel } from './bikeModel';
 import { createDust } from './dust';
+import { createLight } from './light';
+import { createRuts } from './ruts';
+import { createGovernor, degrade, loadChoice, profileFor, type Choice, type Profile } from './quality';
 import { standCamera } from './stadiums';
 import { buildTrack } from './trackMesh';
 
@@ -18,28 +21,29 @@ const CHASE = {
 /** Tylko czyta stan symulacji i interpoluje między dwoma krokami. */
 export function createView(cfg: Config) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  let choice = loadChoice();
+  let profile = profileFor(choice);
+  const governor = createGovernor();
   document.body.prepend(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x8fb4d6);
-  scene.fog = new THREE.Fog(0xb9d0e4, 160, 520);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x556644, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-  sun.position.set(30, 50, 20);
-  scene.add(sun);
+  const light = createLight(renderer, scene);
 
   // tylko dla motocykli: scene.environment rozjaśniłoby też tor i zawodników
   const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 
-  let track = buildTrack(cfg);
+  let track = buildTrack(cfg, profile);
   scene.add(track.group);
-  const dust = createDust();
-  scene.add(dust.points);
+  let dust = createDust(profile.clods, profile.puffs);
+  scene.add(dust.group);
+  const ruts = createRuts();
+  scene.add(ruts.mesh);
   // obsada biegu; raz zbudowany motocykl zostaje na kolejne biegi
   let cast = RIDERS;
   const built = new Map<string, BikeModel>();
   const models: BikeModel[] = [];
+
+  apply(profile);
 
   // po jednej kamerze na gracza
   const views = [0, 1].map(() => ({ camera: new THREE.PerspectiveCamera(65, 1, 0.1, 900), angle: 0, snap: true }));
@@ -48,8 +52,22 @@ export function createView(cfg: Config) {
   resize();
 
   let stand = false;
+  // tylko dla zrzutów i pomiarów w trybie deweloperskim
+  let pinned: { at: [number, number, number]; to: [number, number, number] } | null = null;
+  let lastDraw: [State, State, number] | null = null;
 
-  return {
+  const api = {
+    debug: {
+      renderer,
+      scene,
+      profile: () => profile,
+      pin(at: [number, number, number] | null, to: [number, number, number] = [0, 0, 0]) {
+        pinned = at && { at, to };
+      },
+      redraw(players: number) {
+        if (lastDraw) api.draw(lastDraw[0], lastDraw[1], 1, 1 / 60, players);
+      },
+    },
     fromStand: () => stand,
     setCast(next: Look[]) {
       cast = next;
@@ -63,27 +81,42 @@ export function createView(cfg: Config) {
         return { x: camera.position.x, y: -camera.position.z, heading: Math.atan2(-dir.z, dir.x) };
       });
     },
+    /** Wybór z menu; przebudowuje stadion, bo liczba drzew i kibiców zależy od poziomu. */
+    setQuality(next: Choice) {
+      choice = next;
+      apply(profileFor(next));
+      governor.reset();
+      api.rebuildTrack();
+    },
     toggleCamera() {
       stand = !stand;
     },
     reset() {
       for (const v of views) v.snap = true;
       dust.clear();
+      ruts.clear();
     },
     rebuildTrack() {
       scene.remove(track.group);
       track.dispose();
-      track = buildTrack(cfg);
+      track = buildTrack(cfg, profile);
       scene.add(track.group);
     },
     /** `players`: 1 = cały ekran, 2 = lewa i prawa połowa. */
     draw(prev: State, cur: State, alpha: number, dt: number, players: number) {
+      lastDraw = [prev, cur, alpha];
+      // tylko w trakcie biegu: w menu i tak nic nie goni
+      if (choice === 'auto' && cur.phase === 'racing' && !document.hidden && governor.frame(dt)) {
+        const next = degrade(profile);
+        if (next) apply(next);
+      }
       cur.bikes.forEach((b, i) => {
         const model = (models[i] ??= addModel(i));
         const p = prev.bikes[i] ?? b;
         const x = p.x + (b.x - p.x) * alpha;
         const y = p.y + (b.y - p.y) * alpha;
         const heading = p.heading + wrapAngle(b.heading - p.heading) * alpha;
+        shade(model);
         model.root.position.set(x, 0, -y);
         model.root.rotation.y = heading;
         model.lean.rotation.x = b.fallen ? -rad(85) * Math.sign(b.turn || 1) : -b.lean;
@@ -94,12 +127,14 @@ export function createView(cfg: Config) {
         for (const w of model.wheels) w.rotation.z -= turned;
         model.pose(b.fallen ? 0 : b.lean);
         spray(b, x, y, heading, dt);
-        // przy bandzie lecą iskry kurzu, także przy samym dotknięciu
-        if (b.scrape > 0 && !b.fallen) dust.emit(x, 0.6, -y, 0, 0, 2);
+        ruts.track(i, b.fallen ? null : x - Math.cos(heading) * 0.8, b.fallen ? 0 : -(y - Math.sin(heading) * 0.8), b.slip);
+        // przy bandzie podnosi się kurz, także przy samym dotknięciu
+        if (b.scrape > 0 && !b.fallen) dust.cloud(x, -y, 0, 0, 1.2, dt);
         if (i < players) follow(views[i]!, b, x, y, heading, dt, players > 1 ? CHASE.split : CHASE.full);
       });
-      track.update(cur, dt);
+      track.update(cur, dt, cur.bikes.map((_, i) => cast[i % cast.length]!.color));
       dust.update(dt);
+      ruts.flush();
       const width = innerWidth / players;
       renderer.setScissorTest(players > 1);
       views.slice(0, players).forEach(({ camera }, i) => {
@@ -108,10 +143,46 @@ export function createView(cfg: Config) {
         camera.aspect = width / innerHeight;
         camera.fov = (players > 1 ? CHASE.split : CHASE.full).fov;
         camera.updateProjectionMatrix();
+        if (pinned) {
+          camera.position.set(...pinned.at);
+          camera.lookAt(...pinned.to);
+        }
+        // cienie liczone są wokół zawodnika, którego pokazuje ta połowa ekranu
+        const own = models[i]!.root.position;
+        light.follow(own.x, own.z);
         renderer.render(scene, camera);
       });
     },
   };
+  return api;
+
+  function apply(next: Profile) {
+    if (next.clods !== profile.clods) {
+      scene.remove(dust.group);
+      dust.dispose();
+      dust = createDust(next.clods, next.puffs);
+      scene.add(dust.group);
+    }
+    profile = next;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, profile.pixelRatio));
+    renderer.setSize(innerWidth, innerHeight);
+    light.apply(profile);
+  }
+
+  /**
+   * Motocykl z zawodnikiem rzuca cień. Modele doczytują się później, więc sprawdzamy co klatkę,
+   * a plama pod kołami zostaje słabsza: udaje styk z ziemią albo cały cień, gdy prawdziwych brak.
+   */
+  function shade(model: BikeModel) {
+    const real = profile.shadows > 0;
+    const blob = model.root.children.find((o) => o instanceof THREE.Mesh) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+    blob.material.opacity = real ? 0.14 : 0.3;
+    if (!model.wheels.length || model.lean.userData.shaded) return;
+    model.lean.userData.shaded = true;
+    model.lean.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = true;
+    });
+  }
 
   function addModel(i: number) {
     const look = cast[i % cast.length]!;
@@ -129,12 +200,13 @@ export function createView(cfg: Config) {
 
   function spray(b: Bike, x: number, y: number, heading: number, dt: number) {
     const speed = Math.hypot(b.vx, b.vy);
-    const strength = b.fallen ? 0 : b.throttle * (Math.abs(b.slip) * 2.2 + (speed < 8 ? 0.6 : 0.05));
-    const amount = Math.floor(strength * dt * 260 + Math.random());
-    if (strength < 0.1) return;
+    // leżący motocykl sunie i wzbija tuman
+    if (b.fallen) return speed > 1 ? dust.cloud(x, -y, b.vx * 0.3, -b.vy * 0.3, speed / 6, dt) : undefined;
+    const strength = Math.min(1.5, b.throttle * (Math.abs(b.slip) * 2.2 + (speed < 8 ? 0.7 : 0.4)));
+    if (strength < 0.08) return;
     const fx = Math.cos(heading);
     const fy = Math.sin(heading);
-    dust.emit(x - fx * 0.8, 0.15, -(y - fy * 0.8), -fx, fy, amount);
+    dust.roost(x - fx * 0.8, -(y - fy * 0.8), -fx, fy, b.vx, -b.vy, strength, dt);
   }
 
   function follow(view: (typeof views)[number], b: Bike, x: number, y: number, heading: number, dt: number, chase: typeof CHASE.full) {

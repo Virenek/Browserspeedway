@@ -163,8 +163,8 @@ const skinned = (body: THREE.Object3D) => {
 };
 
 /** Skóruje lekki model w danej pozie; zwraca wierzchołki i położenia miednicy oraz stóp. */
-async function freeze(pose: Pose) {
-  const body = clone(await load('fan.glb'));
+async function freeze(pose: Pose, file: string) {
+  const body = clone(await load(file));
   strike(body, pose);
   const mesh = skinned(body);
   mesh.skeleton.update();
@@ -190,12 +190,13 @@ async function freeze(pose: Pose) {
  * Kibic do instancji: siedzi (miednica w (0, 0, 0)), a w atrybutach `mid*` i `up*` ma tę samą siatkę
  * w trakcie wstawania i z rękami w górze. Stopy we wszystkich pozach stoją w tym samym miejscu.
  */
-export async function risingFan(pose: Pose): Promise<THREE.BufferGeometry> {
-  const sit = await freeze(pose);
+export async function risingFan(pose: Pose, light: boolean): Promise<THREE.BufferGeometry> {
+  const file = light ? 'fan-low.glb' : 'fan.glb';
+  const sit = await freeze(pose, file);
   const soles = sit.feet.clone().sub(sit.pelvis);
   sit.geometry.translate(-sit.pelvis.x, -sit.pelvis.y, -sit.pelvis.z);
   for (const [name, next] of [['mid', 'rise'], ['up', 'cheer']] as const) {
-    const key = await freeze(next);
+    const key = await freeze(next, file);
     key.geometry.translate(soles.x - key.feet.x, soles.y - key.feet.y, soles.z - key.feet.z);
     sit.geometry.setAttribute(`${name}Position`, key.geometry.getAttribute('position'));
     sit.geometry.setAttribute(`${name}Normal`, key.geometry.getAttribute('normal'));
@@ -213,8 +214,8 @@ export interface Outfit {
 }
 
 /** Pełny model z kośćmi, stojący, przodem do +x. */
-export async function standingPerson(outfit: Outfit) {
-  const body = clone(await load('rider.glb'));
+export async function standingPerson(outfit: Outfit, light = false) {
+  const body = clone(await load(light ? 'fan.glb' : 'rider.glb'));
   strike(body, 'stand');
   const mesh = skinned(body);
   const geometry = mesh.geometry.clone();

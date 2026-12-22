@@ -79,14 +79,14 @@ function place(fan: Fan, lift: number) {
   return matrix.compose(position, q.setFromAxisAngle(axis, fan.turn), scale.setScalar(fan.size));
 }
 
-function block(pose: Pose, fans: Fan[], material: THREE.Material): Block {
+function block(pose: Pose, fans: Fan[], material: THREE.Material, light: boolean): Block {
   const mesh = new THREE.InstancedMesh(new THREE.BufferGeometry(), material, fans.length);
   mesh.frustumCulled = false;
   mesh.visible = false; // do czasu wczytania modelu
   const rise = new THREE.InstancedBufferAttribute(new Float32Array(fans.length), 1);
   rise.setUsage(THREE.DynamicDrawUsage);
   fans.forEach((fan, n) => mesh.setMatrixAt(n, place(fan, 0)));
-  risingFan(pose)
+  risingFan(pose, light)
     .then((geometry) => {
       const outfits = Float32Array.from(fans.flatMap((fan) => fan.outfit));
       geometry.setAttribute('outfit', new THREE.InstancedBufferAttribute(outfits, 4));
@@ -98,7 +98,8 @@ function block(pose: Pose, fans: Fan[], material: THREE.Material): Block {
   return { fans, mesh, level: new Float32Array(fans.length), rise };
 }
 
-export function createCrowd() {
+/** `share`: jaka część kibiców przychodzi (na słabszym sprzęcie trybuny są rzadsze) */
+export function createCrowd(light: boolean, share: number) {
   const group = new THREE.Group();
   const blocks: Block[] = [];
   const material = fanMaterial();
@@ -124,6 +125,7 @@ export function createCrowd() {
     const poses: Pose[] = ['sit', 'sitFolded'];
     const seated: Fan[][] = poses.map(() => []);
     for (const { at, turn } of places) {
+      if (Math.random() > share) continue;
       pick(seated).push({
         at,
         size: 0.9 + Math.random() * 0.12,
@@ -133,7 +135,7 @@ export function createCrowd() {
       });
     }
     seated.forEach((list, k) => {
-      const group = block(poses[k]!, list, material);
+      const group = block(poses[k]!, list, material, light || places.length > 1600);
       parent.add(group.mesh);
       blocks.push(group);
     });

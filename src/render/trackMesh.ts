@@ -1,65 +1,55 @@
 import * as THREE from 'three';
 import type { Config } from '../sim/config';
-import { innerRadius, pointOnTrack } from '../sim/track';
+import { innerRadius, pointOnTrack, trackLength } from '../sim/track';
 import type { State } from '../sim/types';
 import { bake } from './parts';
+import type { Profile } from './quality';
 import { ribbon } from './ribbon';
 import { createScenery } from './scenery';
 import { createStartGate } from './startGate';
 import { buildSurface, grassTexture } from './surface';
+import { concreteTexture, FENCE_PANELS, fenceTexture, netTexture } from './textures';
 
 const SEGMENTS = 240;
 
-/** Banda z dmuchanych paneli w dwóch kolorach, bez reklam. */
-function panelTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 32;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#2f5d9e';
-  ctx.fillRect(0, 0, 128, 32);
-  ctx.fillStyle = '#e8e8e8';
-  ctx.fillRect(0, 0, 40, 32);
-  ctx.fillStyle = '#0004';
-  ctx.fillRect(0, 0, 3, 32);
-  ctx.fillRect(64, 0, 3, 32);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.repeat.set(1.5, 0.5);
-  return t;
+/** Tor i trawa cienie tylko przyjmują; reszta rzuca, poza dalekim tłem i publicznością. */
+function shadows(root: THREE.Object3D, receivers: THREE.Object3D[], distant: THREE.Object3D[]) {
+  const skip = new Set<THREE.Object3D>();
+  for (const d of distant) d.traverse((o) => skip.add(o));
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || skip.has(o)) return;
+    o.castShadow = !receivers.includes(o);
+  });
+  for (const r of receivers) r.receiveShadow = true;
 }
 
-/** Siatka ochronna na łukach. */
-function meshTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const ctx = c.getContext('2d')!;
-  ctx.strokeStyle = '#c9ccd2';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(12, 3);
-  return t;
-}
-
-export function buildTrack(cfg: Config) {
+export function buildTrack(cfg: Config, profile: Profile) {
   const group = new THREE.Group();
   const side = THREE.DoubleSide;
   const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, side });
 
-  group.add(buildSurface(cfg));
+  const surface = buildSurface(cfg, profile.level !== 'low');
+  group.add(surface);
   group.add(ribbon(cfg, { off: -0.25, h: 0.02 }, { off: 0, h: 0.02 }, lambert(0xf2f2f2)));
-  group.add(
-    ribbon(cfg, { off: 'outer', h: 0 }, { off: 'outer', h: 1.2 },
-      new THREE.MeshLambertMaterial({ map: panelTexture(), side })),
-  );
+  const ads = fenceTexture();
+  // wstęga ma u = 0..60 na okrążenie; ujemne powtórzenie, żeby od środka napisy czytały się w prawo
+  const around = Math.round((trackLength(cfg) + 60) / (FENCE_PANELS * 4.5));
+  ads.repeat.set(-around / 60, 0.5);
+  const fence = ribbon(cfg, { off: 'outer', h: 0 }, { off: 'outer', h: 1.2 }, new THREE.MeshLambertMaterial({ map: ads }));
+  // od tyłu poduszki są gładkie: inaczej z trybuny widać reklamy w lustrze
+  const behind = ribbon(cfg, { off: 'outer', h: 0 }, { off: 'outer', h: 1.2 }, new THREE.MeshLambertMaterial({ color: 0x33415c, side: THREE.BackSide }));
+  group.add(fence, behind);
   group.add(ribbon(cfg, { off: 'outer', h: 1.2 }, { off: 'outer', h: 1.35 }, lambert(0xffffff)));
   // betonowa opaska za bandą
-  group.add(ribbon(cfg, { off: 'outer', h: -0.01 }, { off: 'outer', h: -0.01, out: 4.5 }, lambert(0x9a9c9f)));
+  const slabs = concreteTexture();
+  slabs.repeat.set(3, 1);
+  const apron = ribbon(cfg, { off: 'outer', h: -0.01 }, { off: 'outer', h: -0.01, out: 4.5 },
+    new THREE.MeshLambertMaterial({ map: slabs, color: 0xc4c4c4, side }));
+  group.add(apron);
   // siatka i słupy za bandą na obu łukach
-  const net = new THREE.MeshLambertMaterial({ map: meshTexture(), alphaTest: 0.4, side });
+  const wire = netTexture();
+  wire.repeat.set(6, 4);
+  const net = new THREE.MeshLambertMaterial({ map: wire, alphaTest: 0.25, transparent: true, depthWrite: false, side });
   for (const [from, to] of [
     [0.1, 0.4],
     [0.6, 0.9],
@@ -113,14 +103,15 @@ export function buildTrack(cfg: Config) {
 
   bake(group); // słupki i linie pól startowych
 
-  const scenery = createScenery(cfg);
+  const scenery = createScenery(cfg, profile);
   const gate = createStartGate(cfg);
   group.add(scenery.group, gate.group);
+  shadows(group, [surface, ground, infield, apron, fence], scenery.distant);
   return {
     group,
-    update(state: State, dt: number) {
+    update(state: State, dt: number, colors: string[]) {
       gate.update(state, dt);
-      scenery.update(state, dt);
+      scenery.update(state, dt, colors);
     },
     dispose() {
       group.traverse((o) => {
@@ -128,6 +119,7 @@ export function buildTrack(cfg: Config) {
         o.geometry.dispose();
         for (const m of [o.material].flat()) {
           (m as THREE.MeshLambertMaterial).map?.dispose();
+          (m as THREE.MeshLambertMaterial).normalMap?.dispose();
           m.dispose();
         }
       });

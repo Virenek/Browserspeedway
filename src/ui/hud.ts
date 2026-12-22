@@ -91,8 +91,8 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
     if (b.excluded) return `Wykluczenie! Przekroczona wewnętrzna linia${skip}`;
     if (b.fallen) return `Upadek!${skip}`;
     const keys = players > 1 ? `\n${startKey}: start · ${left ? 'A D' : '← →'}: skręt` : '';
-    if (state.phase === 'ready') return `Przygotuj się${keys}`;
-    if (state.phase === 'set') return `Czekaj na taśmę…${keys}`;
+    if (state.phase === 'ready') return `Pod taśmą${keys}`;
+    if (state.phase === 'set') return `Przygotuj się, czekaj na taśmę…${keys}`;
     if (b.wobble > 0) return b.hitFence ? 'Uderzenie w bandę!' : 'Kontakt!';
     if (b.scrape > 0) return 'Otarcie o bandę';
     return b.throttle < 0.05 ? `${startKey}!` : '';

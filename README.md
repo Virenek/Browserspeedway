@@ -25,6 +25,18 @@ Tor i poziom wybiera się przed turniejem. Biegi bez gracza liczy w tle ta sama 
 Pierwszy falstart powtarza start, drugi w tym samym biegu wyklucza; biegu nie da się powtórzyć
 klawiszem R. Turniej zapisuje się w przeglądarce po każdym biegu.
 
+## Grafika
+W ustawieniach biegu: **Auto**, **Niska**, **Średnia**, **Wysoka** (`src/render/quality.ts`). Poziomy zmieniają
+tylko wygląd: rozdzielczość, cienie, szprycę, gęstość publiczności i drzew. Auto zaczyna od poziomu
+dobranego do sprzętu (telefon: niski), a gdy w biegu spada płynność, schodzi niżej.
+
+Sędziowie pokazują sygnały według dodatku FIM do wyścigów torowych: kierownik startu flagę żółtą
+z czarnym krzyżem (ostatnie okrążenie), szachownicę (meta), czerwoną po falstarcie i tarczę w kolorze
+kasku wykluczonego; sędziowie na łukach flagi czerwone.
+
+`node scripts/zrzuty.mjs <katalog> <poziom>` (przy włączonym `npm run dev`, wymaga Chrome) robi zrzuty
+i mierzy czas rysowania klatki.
+
 ## Tory
 W menu przyciskami albo **↑ ↓**: stadion klasyczny (400 m), Toruń, Rybnik, Leszno i Wrocław.
 Stadiony są odtworzone na oko ze zdjęć; proste i promienie łuków (a w Rybniku i Wrocławiu

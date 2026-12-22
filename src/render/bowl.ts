@@ -4,6 +4,7 @@ import { pointOnTrack, trackLength } from '../sim/track';
 import type { createCrowd, Place } from './crowd';
 import { lambert } from './parts';
 import { ribbon } from './ribbon';
+import { concreteTexture } from './textures';
 
 /*
  * Trybuny opasujące tor, równolegle do bandy. Odległości `d` to metry za bandą.
@@ -64,8 +65,10 @@ export function around(cfg: Config, d: number, step: number) {
 }
 
 export function buildStands(cfg: Config, group: THREE.Group, crowd: ReturnType<typeof createCrowd>, bowl: Bowl) {
-  const concrete = new THREE.MeshLambertMaterial({ color: 0x9da0a6, side: THREE.DoubleSide });
-  const riser = new THREE.MeshLambertMaterial({ color: 0x73767d, side: THREE.DoubleSide });
+  const slabs = concreteTexture();
+  slabs.repeat.set(4, 0.5);
+  const concrete = new THREE.MeshLambertMaterial({ map: slabs, color: 0xb9bcc0, side: THREE.DoubleSide });
+  const riser = new THREE.MeshLambertMaterial({ map: slabs, color: 0x8b8e94, side: THREE.DoubleSide });
   const seats: { x: number; y: number; z: number; turn: number; color: number }[] = [];
   const places: Place[] = [];
 

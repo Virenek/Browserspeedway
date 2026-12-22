@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import type { Config } from '../sim/config';
-import { innerRadius, pointOnTrack } from '../sim/track';
+import { innerRadius, pointOnTrack, trackLength } from '../sim/track';
 import type { State } from '../sim/types';
 import { standingPerson, type Outfit } from './figure';
+import { flagSignals, type Signal } from './flags';
 import { box, mesh } from './parts';
+import { createAmbulance } from './vehicles';
 
 /** Człowiek w czapce przodem do +x. Model dochodzi po wczytaniu, stąd pusta grupa na start. */
-function person(outfit: Outfit, cap: number, ready?: (body: THREE.Object3D) => void) {
+function person(outfit: Outfit, cap: number, light: boolean, ready?: (body: THREE.Object3D) => void) {
   const root = new THREE.Group();
-  standingPerson(outfit)
+  standingPerson(outfit, light)
     .then(({ root: figure, body }) => {
       root.add(figure);
       root.updateMatrixWorld(true);
@@ -17,6 +19,7 @@ function person(outfit: Outfit, cap: number, ready?: (body: THREE.Object3D) => v
       const dome = new THREE.SphereGeometry(0.135, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2);
       mesh(root, dome, cap, head.x + 0.015, head.y + 0.135, head.z);
       box(root, cap, [0.11, 0.015, 0.15], head.x + 0.17, head.y + 0.14, head.z);
+      root.traverse((o) => (o.castShadow = true));
       ready?.(body);
     })
     .catch((e) => console.error('Nie udało się wczytać modelu postaci', e));
@@ -33,43 +36,158 @@ function raise(body: THREE.Object3D, bone: THREE.Object3D, child: THREE.Object3D
   bone.updateWorldMatrix(false, true);
 }
 
-/**
- * Sędziowie wirażowi z chorągiewkami, kierownik startu, ratownicy i karetka na murawie.
- * Po upadku sędziowie machają czerwoną flagą, a karetka włącza koguta.
- */
-export function createOfficials(cfg: Config) {
-  const group = new THREE.Group();
+type Cloth = 'lastLap' | 'finish' | 'red';
 
-  /** stawia obiekt na murawie, przodem do toru */
-  const place = (object: THREE.Object3D, s: number, offset: number) => {
+/** wspólne dla wszystkich flag i przebudów toru */
+const painted = new Map<Cloth, THREE.Texture>();
+function flagTexture(kind: Cloth) {
+  let t = painted.get(kind);
+  if (!t) painted.set(kind, (t = paintFlag(kind)));
+  return t;
+}
+
+/** Czerwona, żółta z czarnym krzyżem po przekątnych (ostatnie okrążenie) i szachownica (meta). */
+function paintFlag(kind: Cloth) {
+  const c = document.createElement('canvas');
+  c.width = 192;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = kind === 'red' ? '#d4141c' : kind === 'lastLap' ? '#f6cf0e' : '#f4f4f2';
+  ctx.fillRect(0, 0, 192, 128);
+  if (kind === 'lastLap') {
+    ctx.strokeStyle = '#141414';
+    ctx.lineWidth = 24;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(192, 128);
+    ctx.moveTo(192, 0);
+    ctx.lineTo(0, 128);
+    ctx.stroke();
+  } else if (kind === 'finish') {
+    ctx.fillStyle = '#141414';
+    for (let x = 0; x < 6; x++) {
+      for (let y = 0; y < 4; y++) if ((x + y) % 2) ctx.fillRect(x * 32, y * 32, 32, 32);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const WIDTH = 0.95;
+
+/** Flaga na drzewcu; uchwyt w (0, 0, 0), materiał powiewa w stronę +z. */
+function createFlag() {
+  const root = new THREE.Group();
+  box(root, 0xe4e6ea, [0.028, 1.15, 0.028], 0, 0.42, 0);
+  const geometry = new THREE.PlaneGeometry(WIDTH, 0.64, 14, 4);
+  geometry.rotateY(-Math.PI / 2);
+  geometry.translate(0, 0.66, WIDTH / 2 + 0.01);
+  const rest = Float32Array.from(geometry.getAttribute('position').array);
+  const textures = { red: flagTexture('red'), lastLap: flagTexture('lastLap'), finish: flagTexture('finish') };
+  const material = new THREE.MeshLambertMaterial({ map: textures.red, side: THREE.DoubleSide, emissive: 0x222222 });
+  const cloth = new THREE.Mesh(geometry, material);
+  cloth.frustumCulled = false;
+  cloth.castShadow = true;
+  root.add(cloth);
+  return {
+    root,
+    cloth,
+    /** `raised` false: flaga zwinięta przy drzewcu */
+    show(kind: Cloth, raised: boolean, time: number) {
+      material.map = textures[kind];
+      material.emissiveMap = textures[kind];
+      const p = geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        const z = rest[i * 3 + 2]!;
+        const y = rest[i * 3 + 1]!;
+        if (raised) p.setXYZ(i, Math.sin(z * 6.5 - time * 11 + y * 2) * 0.13 * z, y, z);
+        else p.setXYZ(i, Math.sin(z * 30) * 0.02, y - z * 0.45, z * 0.14);
+      }
+      p.needsUpdate = true;
+    },
+  };
+}
+
+interface Marshal {
+  root: THREE.Group;
+  body?: THREE.Object3D;
+  flag: ReturnType<typeof createFlag>;
+}
+
+function marshal(outfit: Outfit, cap: number, light: boolean): Marshal {
+  const m: Marshal = { root: new THREE.Group(), flag: createFlag() };
+  m.root = person(outfit, cap, light, (body) => {
+    m.body = body;
+  });
+  m.root.add(m.flag.root);
+  return m;
+}
+
+/** Ręka z flagą: w górze i macha ósemką albo wzdłuż ciała. `side` to „r” albo „l”. */
+function arm(body: THREE.Object3D, side: 'r' | 'l', up: boolean, time: number) {
+  const upper = body.getObjectByName(`upperarm_${side}`)!;
+  const lower = body.getObjectByName(`lowerarm_${side}`)!;
+  const hand = body.getObjectByName(`hand_${side}`)!;
+  const out = side === 'r' ? -1 : 1;
+  const swing = Math.sin(time * 7) * 0.55;
+  raise(body, upper, lower, up ? [0.45 * out + swing * 0.5, 0.75, 0.35] : [0.2 * out, -1, 0]);
+  raise(body, lower, hand, up ? [swing, 1, 0.2 + Math.cos(time * 14) * 0.12] : [0.05 * out, -1, 0.2]);
+  return { hand, swing };
+}
+
+/**
+ * Kierownik startu przy linii, sędziowie wirażowi z czerwonymi flagami, ratownicy i karetka.
+ * Flagi idą za przepisami (flags.ts), a po upadku karetka włącza koguta.
+ */
+/** `light`: prostsze sylwetki dalszych postaci na słabszych poziomach jakości. */
+export function createOfficials(cfg: Config, light: boolean) {
+  const group = new THREE.Group();
+  const length = trackLength(cfg);
+
+  /** punkt toru i kąt patrzenia na zewnątrz (ku torowi z murawy) */
+  const spot = (s: number, offset: number) => {
     const p = pointOnTrack(cfg, s, offset);
     const out = pointOnTrack(cfg, s, offset + 1);
-    object.position.set(p.x, 0, -p.y);
-    object.rotation.y = Math.atan2(out.y - p.y, out.x - p.x);
+    return { x: p.x, z: -p.y, out: Math.atan2(out.y - p.y, out.x - p.x), travel: p.heading };
+  };
+  const place = (object: THREE.Object3D, s: number, offset: number) => {
+    const at = spot(s, offset);
+    object.position.set(at.x, 0, at.z);
+    object.rotation.y = at.out;
     group.add(object);
   };
 
-  const marshals = [0.135, 0.365, 0.635, 0.865].map((s) => {
-    const flag = new THREE.Group();
-    const pole = box(flag, 0xd9dbe0, [0.03, 0.85, 0.03], 0, 0.35, 0);
-    const cloth = box(flag, 0xd62828, [0.02, 0.4, 0.55], 0, 0.56, 0.29);
-    const marshal = { root: new THREE.Group(), flag, cloth, pole, body: undefined as THREE.Object3D | undefined };
-    marshal.root = person({ top: 0x2a2e37, legs: 0x22252c, hair: 0x4a2f1c, skin: 0xd9a07a, vest: 0xf07800 }, 0xf5f5f5, (body) => {
-      marshal.body = body;
-    });
-    marshal.root.add(flag);
-    place(marshal.root, s, -4.6);
-    return marshal;
+  // po trzech na każdym łuku
+  const marshals = [0.135, 0.2, 0.365, 0.635, 0.7, 0.865].map((s) => {
+    const m = marshal({ top: 0x2a2e37, legs: 0x22252c, hair: 0x4a2f1c, skin: 0xd9a07a, vest: 0xf07800 }, 0xf5f5f5, light);
+    place(m.root, s, -4.6);
+    return m;
   });
 
-  const starter = person({ top: 0x22252c, legs: 0x22252c, hair: 0x111111, skin: 0xc98f6b, vest: 0xf0d000 }, 0x22252c);
-  place(starter, 0.004, -2.2);
+  // kierownik startu: flaga w prawej ręce, tarcza w kolorze kasku w lewej
+  const starter = marshal({ top: 0x22252c, legs: 0x22252c, hair: 0x111111, skin: 0xc98f6b, vest: 0xf0d000 }, 0x22252c, false);
+  const disc = new THREE.Group();
+  const discFace = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.34, 28), discFace);
+  face.position.y = 0.55;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.025, 8, 28), new THREE.MeshLambertMaterial({ color: 0x17181b }));
+  rim.position.y = 0.55;
+  box(disc, 0x2b2e34, [0.035, 0.4, 0.035], 0, 0.08, 0);
+  disc.add(face, rim);
+  disc.visible = false;
+  starter.root.add(disc);
+  group.add(starter.root);
+  // przed startem stoi przy krawędzi przed taśmą, po zielonym świetle schodzi na murawę
+  const atTapes = spot(0.006, -0.55);
+  const atLine = spot(0.006, -2.1);
+  let back = 0; // 0 przy taśmie, 1 na murawie
 
   // zespoły medyczne przy szczytach łuków: dwoje ratowników, nosze i torba
   for (const s of [0.25, 0.75]) {
     const team = new THREE.Group();
     for (const z of [-0.9, 0.9]) {
-      const medic = person({ top: 0xc81e1e, legs: 0x1b2440, hair: 0x1c130d, skin: 0xe2b08c, vest: 0xc81e1e }, 0xf5f5f5);
+      const medic = person({ top: 0xc81e1e, legs: 0x1b2440, hair: 0x1c130d, skin: 0xe2b08c, vest: 0xc81e1e }, 0xf5f5f5, light);
       medic.position.z = z;
       team.add(medic);
       // zielony krzyż na piersi
@@ -82,46 +200,63 @@ export function createOfficials(cfg: Config) {
     place(team, s, -5.5);
   }
 
-  const ambulance = new THREE.Group();
-  box(ambulance, 0xf4f4f4, [3.6, 1.9, 2.1], -0.6, 1.45, 0);
-  box(ambulance, 0xf4f4f4, [1.5, 1.3, 2.05], 1.9, 1.15, 0);
-  box(ambulance, 0x1c2c3c, [0.06, 0.6, 1.8], 2.66, 1.45, 0);
-  for (const z of [-1.06, 1.06]) {
-    box(ambulance, 0xf0c000, [5, 0.3, 0.02], 0.1, 1, z);
-    box(ambulance, 0xc81e1e, [5, 0.14, 0.02], 0.1, 0.75, z);
-    box(ambulance, 0x1f9d55, [0.7, 0.22, 0.03], -0.8, 1.75, z);
-    box(ambulance, 0x1f9d55, [0.22, 0.7, 0.03], -0.8, 1.75, z);
-  }
-  const wheel = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 16);
-  for (const x of [-1.7, 1.8]) {
-    for (const z of [-1, 1]) mesh(ambulance, wheel, 0x151515, x, 0.42, z).rotation.x = Math.PI / 2;
-  }
-  const lights = [-0.6, 0.6].map((z) => box(ambulance, 0x1d3f8f, [0.3, 0.22, 0.45], 1.4, 2.5, z));
+  const { group: ambulance, beacons: lights } = createAmbulance();
   ambulance.position.set(-cfg.track.straightLength / 2 + 8, 0, innerRadius(cfg) - 14);
+  ambulance.rotation.y = -0.35; // ukośnie, gotowa do wyjazdu
   group.add(ambulance);
 
   let time = 0;
+  let shown: Signal = 'none';
   return {
     group,
     /** części, które się ruszają albo świecą, więc nie wolno ich sklejać */
-    moving: [...marshals.flatMap((m) => [m.cloth, m.pole]), ...lights],
-    update(state: State, dt: number) {
+    moving: [...[...marshals, starter].flatMap((m) => m.flag.root.children), ...disc.children, ...lights],
+    /** `colors`: kolory kasków w kolejności motocykli */
+    update(state: State, dt: number, colors: string[]) {
       time += dt;
-      const down = state.bikes.some((b) => b.fallen) && state.phase !== 'ready' && state.phase !== 'set';
+      const signals = flagSignals(state, cfg.race.laps, length);
+
       marshals.forEach((m, i) => {
         if (!m.body) return;
-        // ręka wzdłuż ciała ze zwiniętą flagą albo uniesiona i machanie
-        const swing = down ? Math.sin(time * 9 + i) * 0.45 : 0;
-        const arm = m.body.getObjectByName('upperarm_r')!;
-        const elbow = m.body.getObjectByName('lowerarm_r')!;
-        const hand = m.body.getObjectByName('hand_r')!;
-        raise(m.body, arm, elbow, down ? [swing - 0.35, 1, 0.1] : [-0.2, -1, 0]);
-        raise(m.body, elbow, hand, down ? [swing, 1, 0.15] : [-0.05, -1, 0.2]);
-        m.flag.position.copy(m.root.worldToLocal(hand.getWorldPosition(new THREE.Vector3())));
-        m.flag.rotation.x = down ? swing : Math.PI - 0.15;
-        m.cloth.scale.z = down ? 1 : 0.15;
-        m.cloth.position.z = down ? 0.29 : 0.05;
+        const up = signals.red;
+        const t = time + i * 0.37;
+        const { hand, swing } = arm(m.body, 'r', up, t);
+        m.flag.root.position.copy(m.root.worldToLocal(hand.getWorldPosition(new THREE.Vector3())));
+        m.flag.root.rotation.x = up ? swing * 0.8 : Math.PI - 0.15;
+        m.flag.show('red', up, t);
       });
+
+      // cofa się na murawę przy zielonym świetle i wraca przed następny start
+      const stepping = state.phase !== 'ready';
+      back = Math.min(1, Math.max(0, back + (stepping ? dt / 1.1 : -dt / 0.3)));
+      const root = starter.root;
+      root.position.set(
+        atTapes.x + (atLine.x - atTapes.x) * back,
+        stepping && back < 1 ? Math.abs(Math.sin(back * 14)) * 0.035 : 0,
+        atTapes.z + (atLine.z - atTapes.z) * back,
+      );
+      const waving = signals.starter !== 'none';
+      if (waving) shown = signals.starter;
+      // twarzą do nadjeżdżających, gdy macha; przed startem w stronę zawodników, potem w tor
+      const oncoming = atLine.travel + Math.PI + Math.PI / 4;
+      root.rotation.y = waving || state.phase === 'ready' || state.phase === 'set' ? oncoming : atLine.out;
+      if (!starter.body) return;
+      const { hand, swing } = arm(starter.body, 'r', waving, time);
+      starter.flag.root.position.copy(root.worldToLocal(hand.getWorldPosition(new THREE.Vector3())));
+      starter.flag.root.rotation.x = waving ? swing * 0.9 : Math.PI - 0.15;
+      starter.flag.root.visible = waving || shown !== 'none';
+      if (shown !== 'none') starter.flag.show(shown, waving, time);
+      if (state.phase === 'ready') shown = 'none';
+
+      disc.visible = signals.disc !== null;
+      const other = arm(starter.body, 'l', disc.visible, 0);
+      if (signals.disc !== null) {
+        discFace.color.set(colors[signals.disc] ?? '#ffffff');
+        disc.position.copy(root.worldToLocal(other.hand.getWorldPosition(new THREE.Vector3())));
+        disc.rotation.y = Math.PI / 2;
+      }
+
+      const down = state.bikes.some((b) => b.fallen) && state.phase !== 'ready' && state.phase !== 'set';
       lights.forEach((light, i) => {
         const on = down && Math.floor(time * 6) % 2 === i;
         light.material.emissive.set(on ? 0x2060ff : 0x000000);

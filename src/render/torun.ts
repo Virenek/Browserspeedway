@@ -4,6 +4,7 @@ import { around, buildStands, type Seat } from './bowl';
 import type { createCrowd } from './crowd';
 import { box } from './parts';
 import { ribbon } from './ribbon';
+import { concreteTexture } from './textures';
 
 /*
  * Stadion w Toruniu ze zdjęć: zamknięty pierścień dwóch pięter krzesełek, żółtych
@@ -101,11 +102,14 @@ export function buildTorun(cfg: Config, group: THREE.Group, crowd: ReturnType<ty
   const side = THREE.DoubleSide;
   const at = (out: number, h: number) => ({ off: 'outer' as const, h, out });
 
+  const slabs = concreteTexture();
+  slabs.repeat.set(6, 2);
+
   // balkon między piętrami z napisem i ściana pod pierwszym rzędem
   group.add(ribbon(cfg, at(14.3, 5.6), at(14.3, 6.7), band('TORUŃ', '#1f56b5', '#ffffff', 20)));
-  group.add(ribbon(cfg, at(4.6, 0), at(4.6, 1.1), new THREE.MeshLambertMaterial({ color: 0x585c63, side })));
+  group.add(ribbon(cfg, at(4.6, 0), at(4.6, 1.1), new THREE.MeshLambertMaterial({ map: slabs, color: 0x6d7178, side })));
   // za ostatnim rzędem ściana, a nad nią prześwit pod dachem
-  group.add(ribbon(cfg, at(BACK, 0), at(BACK, 11.6), new THREE.MeshLambertMaterial({ color: 0x3f444c, side })));
+  group.add(ribbon(cfg, at(BACK, 0), at(BACK, 11.6), new THREE.MeshLambertMaterial({ map: slabs, color: 0x4c525b, side })));
   group.add(ribbon(cfg, at(BACK + 0.2, 8), at(BACK + 0.2, 10), band('TORUŃ', '#f2c200', '#1f56b5', 6)));
 
   // dach: bez oświetlenia, bo od spodu byłby czarny

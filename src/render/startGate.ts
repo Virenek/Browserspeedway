@@ -3,6 +3,7 @@ import type { Config } from '../sim/config';
 import { FIELDS } from '../sim/sim';
 import { innerRadius } from '../sim/track';
 import type { State } from '../sim/types';
+import { weathered } from './textures';
 
 const X = -0.15; // płaszczyzna taśmy
 const DOWN = 1.1; // wysokość górnej linki na wózku
@@ -10,7 +11,7 @@ const UP = 2.9;
 const STRANDS = [0, -0.14, -0.28];
 const LAMP_Y = 3.4;
 
-const lambert = (color: number) => new THREE.MeshLambertMaterial({ color });
+const lambert = (color: number) => weathered(new THREE.MeshLambertMaterial({ color }));
 const glow = (color: number) => new THREE.MeshBasicMaterial({ color });
 
 function add(parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) {
@@ -73,18 +74,15 @@ export function createStartGate(cfg: Config) {
   // kratownica z lampami
   for (const y of [3.72, 3.95]) box(group, 0x8b909a, [0.07, 0.07, span], X, y, middle);
   for (let z = z0; z <= z1; z += span / 16) box(group, 0x8b909a, [0.05, 0.26, 0.05], X, 3.83, z);
-  const amber = glow(0x000000);
-  const green = glow(0x000000);
+  // jak na żużlu: zielone to „zaraz start”, a sygnałem do jazdy jest sama taśma
+  const lamp = glow(0x000000);
   const disc = new THREE.CircleGeometry(0.15, 20);
   for (let field = 0; field < FIELDS; field++) {
     const z = inner + (width / FIELDS) * (field + 0.5);
     box(group, 0x14161a, [0.18, 0.42, 0.74], X, LAMP_Y, z);
     box(group, 0x8b909a, [0.06, 0.14, 0.06], X, LAMP_Y + 0.26, z);
-    for (const [material, dz] of [
-      [amber, -0.18],
-      [green, 0.18],
-    ] as const) {
-      add(group, disc, material, X - 0.095, LAMP_Y, z + dz).rotation.y = -Math.PI / 2; // twarzą do zawodników
+    for (const dz of [-0.18, 0.18]) {
+      add(group, disc, lamp, X - 0.095, LAMP_Y, z + dz).rotation.y = -Math.PI / 2; // twarzą do zawodników
     }
   }
 
@@ -120,10 +118,8 @@ export function createStartGate(cfg: Config) {
         attr.needsUpdate = true;
       }
 
-      const go = open && up < 2;
       const blink = state.phase === 'falseStart' && Math.floor(shake * 4) % 2 === 0;
-      amber.color.set(state.phase === 'set' ? 0xffb000 : blink ? 0xff2010 : 0x3a2a08);
-      green.color.set(go ? 0x35ff7a : blink ? 0xff2010 : 0x0c2a16);
+      lamp.color.set(state.phase === 'set' ? 0x35ff7a : blink ? 0xff2010 : 0x0c2a16);
     },
   };
 }

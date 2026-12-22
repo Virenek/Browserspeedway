@@ -18,6 +18,7 @@ import {
 import { createKeyboard, type Command } from '../input/keyboard';
 import { createMatch, makeStart, type Match, type StartMsg } from '../online/match';
 import { isOut } from '../sim/bike';
+import { CHOICES, loadChoice, saveChoice } from '../render/quality';
 import { createView } from '../render/scene';
 import { defaultConfig } from '../sim/config';
 import { createRecorder, type Recorder } from '../sim/replay';
@@ -345,6 +346,13 @@ export function startGame() {
   const screens = createScreens(command, audio, cfg.ai.level, {
     online: () => rooms.open(),
     profile: () => profile.open(signedIn),
+  }, {
+    chosen: CHOICES.indexOf(loadChoice()),
+    choose(index) {
+      const choice = CHOICES[index]!;
+      saveChoice(choice);
+      view.setQuality(choice);
+    },
   });
   const accounts = createAccount({
     idle: () => mode === 'menu',
@@ -389,6 +397,8 @@ export function startGame() {
           dist: online.session.state.bikes.map((b) => Math.round(b.distance * 100) / 100),
         },
     });
+  // zrzuty i pomiar płynności: scripts/zrzuty.mjs
+  if (import.meta.env.DEV) Object.assign(window, { grafika: view.debug });
   // podgląd zapisu przejazdu w konsoli
   if (import.meta.env.DEV) Object.assign(window, { zapisPrzejazdu: () => recorder.record() });
   restart();

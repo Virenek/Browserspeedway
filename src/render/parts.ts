@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { weathered } from './textures';
 
 /** Wspólne klocki do scenografii. */
 export const lambert = (color: number) => new THREE.MeshLambertMaterial({ color });
@@ -38,7 +39,7 @@ export function bake(root: THREE.Object3D, keep: THREE.Object3D[] = []) {
   const toRoot = root.matrixWorld.clone().invert();
   const found: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>[] = [];
   root.traverse((o) => {
-    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || keep.includes(o)) return;
+    if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || keep.includes(o) || o.userData.ready) return;
     const m = o.material;
     if (m instanceof THREE.MeshLambertMaterial && !m.map && !m.vertexColors && m.side === THREE.FrontSide) found.push(o);
   });
@@ -51,7 +52,7 @@ export function bake(root: THREE.Object3D, keep: THREE.Object3D[] = []) {
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     return g;
   });
-  root.add(new THREE.Mesh(mergeGeometries(geometries), new THREE.MeshLambertMaterial({ vertexColors: true })));
+  root.add(new THREE.Mesh(mergeGeometries(geometries), weathered(new THREE.MeshLambertMaterial({ vertexColors: true }))));
   for (const o of found) {
     o.removeFromParent();
     o.geometry.dispose();

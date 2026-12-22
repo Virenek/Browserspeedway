@@ -14,9 +14,15 @@ interface Sound {
 }
 
 /** Menu i ekran wyników. Przyciski startu i powrotu wysyłają te same komendy co klawiatura. */
-export function createScreens(onCommand: (c: Command) => void, sound: Sound, level: number, open: { online(): void; profile(): void }) {
+export function createScreens(
+  onCommand: (c: Command) => void,
+  sound: Sound,
+  level: number,
+  open: { online(): void; profile(): void },
+  graphics: { chosen: number; choose(index: number): void },
+) {
   const root = document.getElementById('screen')!;
-  const menu: MenuView & { track: number } = { view: 'home', tile: 0, format: 0, track: 0, levels: [level, level], muted: false, help: false };
+  const menu: MenuView & { track: number } = { view: 'home', tile: 0, format: 0, track: 0, levels: [level, level], muted: false, help: false, quality: graphics.chosen };
   let inMenu = false;
 
   const show = (html: string) => {
@@ -51,7 +57,11 @@ export function createScreens(onCommand: (c: Command) => void, sound: Sound, lev
     if (data.command) onCommand(data.command as 'go' | 'menu');
     else if (data.back !== undefined) back();
     else if (data.track !== undefined) onCommand({ track: Number(data.track) });
-    else if (data.tile !== undefined) enterTile(Number(data.tile));
+    else if (data.quality !== undefined) {
+      menu.quality = Number(data.quality);
+      graphics.choose(menu.quality);
+      drawMenu();
+    } else if (data.tile !== undefined) enterTile(Number(data.tile));
     else if (data.format !== undefined) {
       menu.format = Number(data.format);
       drawMenu();
