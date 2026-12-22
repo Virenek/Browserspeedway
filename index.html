@@ -26,7 +26,7 @@
       .radar div { position: absolute; bottom: 0; text-align: center; font-size: 34px; line-height: 1; text-shadow: 0 0 3px #000, 0 0 6px #000; }
       .radar span { display: block; color: #fff; font-size: 12px; font-weight: 700; }
       .speed { right: 16px; bottom: 14px; font-size: 40px; font-weight: 800; }
-      .msg { white-space: pre-line; left: 0; right: 0; top: 11%; text-align: center; font-size: 30px; font-weight: 700; text-shadow: 0 1px 4px #000; }
+      .msg { left: 0; right: 0; top: 11%; text-align: center; }
       .gauge { left: 50%; bottom: 22px; width: 260px; height: 12px; margin-left: -130px; border: 2px solid #fff; border-radius: 8px; overflow: hidden; background: #0005; }
       .gauge i { display: block; height: 100%; width: 0; }
       /* split screen: dwie połowy, kolejność w prawym górnym rogu, żeby środek był wolny */
@@ -35,16 +35,26 @@
       .split .stats { min-width: 120px; font-size: 14px; }
       .split .stats b { font-size: 34px; }
       .split .order { left: auto; right: 14px; top: 14px; min-width: 150px; font-size: 13px; }
-      .split .msg { top: 30%; padding: 0 12px; font-size: 22px; }
+      .split .msg { top: 30%; padding: 0 12px; }
+      .split .board b { font-size: 24px; }
       .split .speed { font-size: 28px; }
       .split .gauge { width: 34%; margin-left: -17%; }
       .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; border: 1px solid #fff8; }
       #screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0b0f1766; color: #fff; }
-      .card { background: #10151fee; border-radius: 16px; padding: 24px 32px; text-align: center; max-height: 92vh; overflow: auto; }
+      /* wszystkie tablice w grze: komunikaty na torze, wiadomości online i ekrany między biegami */
+      .card, .board { background: #141210eb; border: 4px solid #fff; color: #fff; font-family: Archivo, system-ui, sans-serif; text-align: center; }
+      .card h2, .board b { display: block; font: 400 34px/1.2 Anton, Impact, sans-serif; text-transform: uppercase; }
+      .board { display: inline-block; max-width: calc(100% - 24px); padding: 8px 24px; }
+      .board span { display: block; font-size: 16px; font-weight: 600; }
+      #net { position: fixed; top: 12px; left: 0; right: 0; z-index: 20; text-align: center; pointer-events: none; }
+      #net .board { font-size: 16px; font-weight: 700; }
+      .card { padding: 24px 32px; max-height: 92vh; overflow: auto; }
       .card h2 { margin: 0 0 12px; }
       .row { display: flex; gap: 8px; justify-content: center; margin: 12px 0; flex-wrap: wrap; }
       button { font: inherit; color: #fff; background: #2a3344; border: 1px solid #ffffff30; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
       button.main { background: #e0a100; color: #16120a; font-weight: 700; }
+      .card button { border: 2px solid #fff; border-radius: 0; background: #141210; font-weight: 800; }
+      .card button.main { background: #f7d000; border-color: #f7d000; color: #141210; }
       .card button:hover { filter: brightness(1.25); }
       dl { display: grid; grid-template-columns: auto auto; gap: 4px 14px; text-align: left; justify-content: center; font-size: 14px; margin: 16px 0 0; }
       dt { font-weight: 700; text-align: right; } dd { margin: 0; opacity: 0.85; }
