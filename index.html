@@ -25,26 +25,20 @@
       .radar { left: 0; right: 0; bottom: 48px; height: 60px; }
       .radar div { position: absolute; bottom: 0; text-align: center; font-size: 34px; line-height: 1; text-shadow: 0 0 3px #000, 0 0 6px #000; }
       .radar span { display: block; color: #fff; font-size: 12px; font-weight: 700; }
-      /* zegar: chromowana obwódka, czarna tarcza, szkło; lekko przezroczysty, żeby nie odciągał wzroku od toru */
-      .dial { right: 16px; bottom: 14px; width: 220px; height: 220px; opacity: 0.92; border-radius: 50%; box-shadow: 0 5px 16px #000a; }
-      .dial > * { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
-      .dial .chrome { background: radial-gradient(closest-side, #000 86%, #26282c 87%, #0000 89%, #0000 92%, #0006 93.5%, #fff6 95%, #0000 97%, #0007 100%), conic-gradient(from 20deg, #f4f6f8, #8b9096 9%, #d9dde1 17%, #5d6167 28%, #b9bec4 36%, #fdfdfe 45%, #7b8086 54%, #cfd3d8 63%, #54585e 74%, #a9aeb4 83%, #fff 92%, #f4f6f8); }
-      .dial text { fill: #ece7da; text-anchor: middle; dominant-baseline: central; font-family: Rockwell, 'Century Schoolbook', 'Times New Roman', serif; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
-      .dial :is(.small, .big, .rail) { fill: none; stroke: #dcd8cc; stroke-width: 0.8; }
-      .dial .big { stroke-width: 2.2; }
-      .dial .revs .big { stroke-width: 1.5; }
-      .dial .kmh .labels { font-size: 14px; }
-      .dial .revs .labels { font-size: 8px; }
-      .dial .red { fill: none; stroke: #c4231c; stroke-width: 6; }
-      .dial .unit { font-size: 5.5px; }
-      .dial .frame { fill: #050506; stroke: #3b3d41; stroke-width: 0.6; }
-      .dial .lcd { fill: #14180d; font-family: Archivo, system-ui, sans-serif; font-size: 18px; font-weight: 800; text-anchor: end; }
-      .dial .ghost { opacity: 0.08; }
-      .dial .kmh-unit { font-size: 6.5px; text-anchor: start; }
-      .dial .blade { fill: #d9201a; }
-      .dial .shine { fill: #ff6a5c; }
-      .dial .shade { fill: #0008; }
-      .dial .glass { background: radial-gradient(ellipse 62% 40% at 38% 20%, #ffffff3d, #ffffff14 60%, #fff0 100%), linear-gradient(155deg, #fff0 62%, #ffffff12 80%, #fff0 88%); clip-path: circle(43%); }
+      /* zegar w stylu tablic i menu */
+      .dial { right: 16px; bottom: 14px; width: 210px; height: 210px; }
+      .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .dial .face { fill: #141210eb; stroke: #fff; stroke-width: 4; }
+      .dial text { fill: #fff; font-family: Anton, Impact, sans-serif; text-anchor: middle; dominant-baseline: central; }
+      .dial .labels { font-size: 16px; }
+      .dial :is(.small, .big) { fill: none; stroke: #fff; stroke-width: 2; }
+      .dial .big { stroke-width: 4; }
+      .dial .revs .big { stroke-width: 2.5; }
+      .dial .red { fill: none; stroke: #e0362f; stroke-width: 9; }
+      .dial .hand { fill: #f7d000; }
+      .dial .hub { fill: #141210; stroke: #f7d000; stroke-width: 2; }
+      .dial .plate { fill: #141210; }
+      .dial .now { font-size: 27px; }
       .msg { left: 0; right: 0; top: 11%; text-align: center; }
       .gauge { left: 50%; bottom: 22px; width: 260px; height: 12px; margin-left: -130px; border: 2px solid #fff; border-radius: 8px; overflow: hidden; background: #0005; }
       .gauge i { display: block; height: 100%; width: 0; }
