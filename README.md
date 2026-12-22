@@ -48,6 +48,9 @@ także szerokości) to szacunek. Wymiary siedzą w `src/sim/tracks.ts`.
 - **← →** (przytrzymaj) – skręt; im dłużej, tym głębiej. Przeciwna strzałka szybko prostuje
 - **1–3** – poziom trudności (przed startem)
 - **Enter** po upadku lub mecie – od razu wyniki
+- **Upadek w pierwszym łuku** (czyjkolwiek) przerywa bieg i wszyscy jadą od nowa. Po własnym upadku
+  dalej bieg można powtórzyć od razu, a w turnieju tylko raz na cały turniej (Esc nie cofa tam wyniku).
+  Online bez powtórek.
 - **R** – od nowa, **Esc** – menu, **P** – panel strojenia (tylko wersja deweloperska)
 
 ## Split screen

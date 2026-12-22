@@ -30,6 +30,8 @@ export interface Tournament {
   results: Result[];
   /** falstarty gracza w biegu, który teraz trwa */
   falseStarts: number;
+  /** wykorzystana jedyna w turnieju powtórka po własnym upadku */
+  rerunUsed?: boolean;
 }
 
 export interface Heat {
@@ -114,4 +116,11 @@ export function classification(t: Tournament): Row[] {
     return i < 0 ? order.length + rows.indexOf(row) : i;
   };
   return [...rows].sort((a, b) => rank(a) - rank(b));
+}
+
+/** Zużywa powtórkę po upadku; false, gdy już jej nie ma. */
+export function useRerun(t: Tournament) {
+  if (t.rerunUsed) return false;
+  t.rerunUsed = true;
+  return true;
 }

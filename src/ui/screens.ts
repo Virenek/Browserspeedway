@@ -13,6 +13,17 @@ interface Sound {
   onChange(listener: () => void): void;
 }
 
+const AGAIN = '<button class="main" data-command="reset">Powtórz bieg (Enter)</button>';
+const STOPPED = {
+  bend: { title: 'Bieg przerwany', text: 'Upadek w pierwszym łuku. Powtórka w pełnej obsadzie.', buttons: AGAIN },
+  own: { title: 'Upadek', text: 'Możesz od razu powtórzyć ten bieg.', buttons: `${AGAIN}<button data-command="results">Zobacz wyniki</button>` },
+  tournament: {
+    title: 'Upadek',
+    text: 'Masz jedną powtórkę na cały turniej. Bez niej ten bieg kończysz z zerem punktów.',
+    buttons: '<button class="main" data-command="go">Przyjmij 0 punktów (Enter)</button><button data-command="reset">Wykorzystaj powtórkę (R)</button>',
+  },
+};
+
 /** Menu i ekran wyników. Przyciski startu i powrotu wysyłają te same komendy co klawiatura. */
 export function createScreens(
   onCommand: (c: Command) => void,
@@ -54,7 +65,7 @@ export function createScreens(
     const button = (e.target as HTMLElement).closest('button');
     const data = button?.dataset;
     if (!data) return;
-    if (data.command) onCommand(data.command as 'go' | 'menu');
+    if (data.command) onCommand(data.command as 'go' | 'reset' | 'results' | 'menu');
     else if (data.back !== undefined) back();
     else if (data.track !== undefined) onCommand({ track: Number(data.track) });
     else if (data.quality !== undefined) {
@@ -136,6 +147,15 @@ export function createScreens(
       inMenu = true;
       menu.help = false;
       drawMenu();
+    },
+    /** Plansza po upadku: pierwszy łuk (powtórka obowiązkowa), własny upadek albo upadek w turnieju. */
+    stopped(kind: keyof typeof STOPPED) {
+      inMenu = false;
+      const { title, text, buttons } = STOPPED[kind];
+      show(`<div class="card">
+        <h2>${title}</h2>
+        <p>${text}</p>
+        <div class="row">${buttons}${kind === 'tournament' ? '' : '<button data-command="menu">Menu (Esc)</button>'}</div></div>`);
     },
     results(state: State, players: number) {
       inMenu = false;
