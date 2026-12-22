@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Config } from '../sim/config';
 import { rad, wrapAngle } from '../sim/math';
-import { locate } from '../sim/track';
+import { isOut } from '../sim/bike';
+import { standings } from '../sim/sim';
+import { innerRadius, locate } from '../sim/track';
 import type { Bike, State } from '../sim/types';
 import { RIDERS, type Look } from '../ui/riders';
 import { createBikeModel, type BikeModel } from './bikeModel';
@@ -62,6 +64,11 @@ export function createView(cfg: Config) {
   let pinned: { at: [number, number, number]; to: [number, number, number] } | null = null;
   let lastDraw: [State, State, number] | null = null;
 
+  // widz po upadku: 0 = z trybuny przy prostej startowej, 1 = 10 m przed prowadzącym
+  let watching = false;
+  let seat = 0;
+  const gaze = new THREE.Vector3();
+
   let widok = 0;
   try {
     widok = Number(localStorage.getItem(WIDOK_KEY)) % WIDOKI.length || 0;
@@ -100,7 +107,19 @@ export function createView(cfg: Config) {
       governor.reset();
       api.rebuildTrack();
     },
+    /** Kamera widza: po własnym upadku online śledzi jadących. */
+    watch(on: boolean) {
+      if (watching === on) return;
+      watching = on;
+      views[0]!.snap = true;
+    },
+    watching: () => watching,
     nextCamera() {
+      if (watching) {
+        seat = 1 - seat;
+        views[0]!.snap = true;
+        return;
+      }
       widok = (widok + 1) % WIDOKI.length;
       try {
         localStorage.setItem(WIDOK_KEY, String(widok));
@@ -109,6 +128,7 @@ export function createView(cfg: Config) {
       }
     },
     reset() {
+      watching = false;
       for (const v of views) v.snap = true;
       jolts.length = 0;
       dust.clear();
@@ -128,6 +148,9 @@ export function createView(cfg: Config) {
         const next = degrade(profile);
         if (next) apply(next);
       }
+      // pierwszy z jadących; gdy wszyscy skończyli, zwycięzca
+      const order = watching ? standings(cur) : [];
+      const leader = order.find((i) => !isOut(cur.bikes[i]!) && cur.bikes[i]!.finishTime === null) ?? order[0];
       cur.bikes.forEach((b, i) => {
         const model = (models[i] ??= addModel(i));
         const p = prev.bikes[i] ?? b;
@@ -154,7 +177,8 @@ export function createView(cfg: Config) {
         ruts.track(i, b.fallen ? null : x - Math.cos(heading) * 0.8, b.fallen ? 0 : -(y - Math.sin(heading) * 0.8), b.slip);
         // przy bandzie podnosi się kurz, także przy samym dotknięciu
         if (b.scrape > 0 && !b.fallen) dust.cloud(x, -y, 0, 0, 1.2, dt);
-        if (i < players) follow(views[i]!, b, x, y, heading, dt, players > 1 ? CHASE.split : WIDOKI[widok]!);
+        if (watching && i === leader) spectate(views[0]!, b, x, y, dt);
+        if (i < players && !watching) follow(views[i]!, b, x, y, heading, dt, players > 1 ? CHASE.split : WIDOKI[widok]!);
       });
       track.update(cur, dt, cur.bikes.map((_, i) => cast[i % cast.length]!.color));
       dust.update(dt);
@@ -165,14 +189,14 @@ export function createView(cfg: Config) {
         renderer.setViewport(i * width, 0, width, innerHeight);
         renderer.setScissor(i * width, 0, width, innerHeight);
         camera.aspect = width / innerHeight;
-        camera.fov = (players > 1 ? CHASE.split : CHASE.full).fov;
+        if (!watching) camera.fov = (players > 1 ? CHASE.split : CHASE.full).fov;
         camera.updateProjectionMatrix();
         if (pinned) {
           camera.position.set(...pinned.at);
           camera.lookAt(...pinned.to);
         }
         // cienie liczone są wokół zawodnika, którego pokazuje ta połowa ekranu
-        const own = models[i]!.root.position;
+        const own = models[watching ? (leader ?? i) : i]!.root.position;
         light.follow(own.x, own.z);
         renderer.render(scene, camera);
       });
@@ -238,6 +262,27 @@ export function createView(cfg: Config) {
     const loc = locate(cfg, p.x, -p.z);
     const over = loc.offset + radius - loc.width;
     return over > 0 ? { nx: loc.nx, nz: -loc.ny, over } : null;
+  }
+
+  function spectate(view: (typeof views)[number], b: Bike, x: number, y: number, dt: number) {
+    const { camera } = view;
+    const smooth = view.snap ? 1 : Math.min(1, 4 * dt);
+    if (Math.hypot(b.vx, b.vy) > 3) {
+      const target = Math.atan2(b.vy, b.vx);
+      view.angle = view.snap ? target : view.angle + wrapAngle(target - view.angle) * smooth;
+    }
+    view.snap = false;
+    gaze.lerp(new THREE.Vector3(x, 0.8, -y), seat ? 1 : smooth);
+    if (seat) {
+      camera.position.set(x + Math.cos(view.angle) * 10, 2.2, -(y + Math.sin(view.angle) * 10));
+      camera.fov = 50;
+    } else {
+      // tuż za bandą i nisko: wyżej albo dalej dachy trybun w Rybniku i Wrocławiu zasłaniają tor
+      camera.position.set(8, 8, innerRadius(cfg) + cfg.track.straightWidth + 3);
+      // druga strona toru jest daleko: zbliżenie tym mocniejsze, im dalej jedzie prowadzący
+      camera.fov = Math.max(16, Math.min(55, (2 * Math.atan(9 / camera.position.distanceTo(gaze)) * 180) / Math.PI));
+    }
+    camera.lookAt(gaze);
   }
 
   function follow(view: (typeof views)[number], b: Bike, x: number, y: number, heading: number, dt: number, chase: typeof CHASE.full) {

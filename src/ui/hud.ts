@@ -42,6 +42,22 @@ export function createHud() {
 
 const REPEAT = 'Powtórka startu';
 
+/** Tablica z komunikatem: pierwsza linia to tytuł, reszta drobniej; pusty tekst ją chowa. */
+function board(msg: HTMLElement, text: string) {
+  if (!text) return msg.replaceChildren();
+  const [title, ...rest] = text.split('\n');
+  const el = document.createElement('div');
+  el.className = 'board';
+  el.append(line('b', title!), ...rest.map((r) => line('span', r)));
+  msg.replaceChildren(el);
+}
+
+function line(tag: string, text: string) {
+  const el = document.createElement(tag);
+  el.textContent = text; // nicki przychodzą z sieci
+  return el;
+}
+
 interface Heat {
   cast: Look[];
   falseStart: string;
@@ -63,6 +79,7 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
   const radar = part('.radar');
   const gaps = createGaps();
   let shownOrder = '';
+  let shownMsg = '';
   // lewy gracz w split screenie ma W, pozostali spację
   const left = players > 1 && me === 0;
   // na dotyku zamiast klawiszy są przyciski z src/ui/touch.ts
@@ -88,19 +105,22 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
     // wyniki od razu dopiero wtedy, gdy żaden gracz już nie jedzie
     const allDone = state.bikes.slice(0, players).every((o) => isOut(o) || o.finishTime !== null);
     const startKey = touching() ? 'START' : left ? 'W' : 'Spacja';
-    const skip = allDone && !touching() ? '\nEnter: wyniki · R: od nowa' : '';
+    const skip = allDone && !touching() && !heat.online ? '\nEnter: wyniki · R: od nowa' : '';
+    // online po swoim upadku ogląda się resztę; C przełącza kamerę
+    const watch = `\nCzekamy na resztę${touching() ? '' : ' · C: kamera'}`;
     if (state.phase === 'falseStart') {
-      const who = players > 1 ? `\n${state.offender === me ? 'Twój' : heat.cast[state.offender!]!.name}` : '';
-      return `Falstart! ${heat.falseStart}${who}`;
+      const who = state.offender === me ? 'Ty' : heat.cast[state.offender!]!.name;
+      return `Falstart: ${who}\n${heat.falseStart}`;
     }
     if (state.phase === 'finished') return b.finishTime !== null ? 'Meta!' : 'Koniec biegu';
     if (heat.online) {
       // online nie ma Enter ani R w trakcie biegu: pierwszy łuk powtarza gospodarz, dalej bieg trwa
       if (state.bikes.some((o) => o.fallen && inFirstBend(cfg, o))) return 'Bieg przerwany\nUpadek w pierwszym łuku, powtórka';
-      if (b.fallen) return 'Upadek!\nCzekamy na resztę';
+      if (b.excluded) return `Wykluczenie!\nPrzekroczona wewnętrzna linia${touching() ? '' : ' · C: kamera'}`;
+      if (b.fallen) return `Upadek!${watch}`;
     }
     if (b.finishTime !== null) return `Meta!${skip || (allDone && touching() ? '' : ' Czekamy na resztę')}`;
-    if (b.excluded) return `Wykluczenie! Przekroczona wewnętrzna linia${skip}`;
+    if (b.excluded) return `Wykluczenie!\nPrzekroczona wewnętrzna linia${skip && skip.replace('\n', ' · ')}`;
     if (b.fallen) return `Upadek!${skip}`;
     const keys = players > 1 ? `\n${startKey}: start · ${left ? 'A D' : '← →'}: skręt` : '';
     if (state.phase === 'ready') return `Pod taśmą${keys}`;
@@ -139,7 +159,8 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
         .join('');
       if (html !== shownOrder) order.innerHTML = shownOrder = html;
       speed.innerHTML = `${(speedOf(b) * 3.6).toFixed(0)}<small> km/h</small>`;
-      msg.textContent = message(state, cfg);
+      const text = message(state, cfg);
+      if (text !== shownMsg) board(msg, (shownMsg = text));
       // wskaźnik uślizgu: jak blisko do wywrotki
       const danger = Math.min(1, Math.abs(b.slip) / rad(cfg.fall.slipDeg));
       bar.style.width = `${danger * 100}%`;

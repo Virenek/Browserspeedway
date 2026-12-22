@@ -5,7 +5,11 @@ import * as THREE from 'three';
  * Jedna siatka w pętli, więc po całym biegu to nadal jedno wywołanie rysowania.
  */
 
-const SEGMENTS = 2400;
+// Każdy motocykl ma własny zapas, dłuższy niż okrążenie (odcinek ≥ STEP, czyli co najmniej 480 m):
+// stary ślad znika dopiero za plecami, a nie przed kołem na następnym kółku.
+const BIKES = 4;
+const PER_BIKE = 960;
+const SEGMENTS = BIKES * PER_BIKE;
 const STEP = 0.5; // m między kolejnymi odcinkami
 
 /** Przekrój śladu: ciemny środek, jasne krawędzie, zanik na zewnątrz. */
@@ -51,7 +55,7 @@ export function createRuts() {
 
   /** gdzie skończył się ślad każdego motocykla i jak leżała jego krawędź */
   const ends: ({ x: number; z: number; ax: number; az: number } | undefined)[] = [];
-  let next = 0;
+  const next = Array<number>(BIKES).fill(0);
   let changed = false;
 
   return {
@@ -80,9 +84,9 @@ export function createRuts() {
         const pz = end.az || az;
         pos.array.set(
           [end.x + px, 0.008, end.z + pz, end.x - px, 0.008, end.z - pz, x + ax, 0.008, z + az, x - ax, 0.008, z - az],
-          next * 12,
+          ((i % BIKES) * PER_BIKE + next[i % BIKES]!) * 12,
         );
-        next = (next + 1) % SEGMENTS;
+        next[i % BIKES] = (next[i % BIKES]! + 1) % PER_BIKE;
         changed = true;
         ends[i] = { x, z, ax, az };
       } else ends[i] = { x, z, ax: 0, az: 0 };
@@ -95,7 +99,7 @@ export function createRuts() {
       (pos.array as Float32Array).fill(0);
       pos.needsUpdate = true;
       ends.length = 0;
-      next = 0;
+      next.fill(0);
     },
   };
 }

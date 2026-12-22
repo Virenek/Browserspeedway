@@ -39,6 +39,7 @@ import { computingHtml, heatHtml, tournamentHtml } from '../ui/tournament';
 
 const FALSE_START_PAUSE = 2.5; // s
 const RESULTS_DELAY = 1.5; // s od końca biegu do tabeli
+const WATCH_DELAY = 2; // s od upadku online do kamery widza
 const STOP_DELAY = 1.2; // s od upadku do planszy z powtórką: tyle widać sam upadek
 /** Panel strojenia tylko w `npm run dev` albo w buildzie z VITE_DEV_PANEL=1; inaczej nie trafia do paczki. */
 const DEV_PANEL = import.meta.env.DEV || import.meta.env.VITE_DEV_PANEL === '1';
@@ -246,18 +247,31 @@ export function startGame() {
   let runNo = 0;
   let netWait = 0;
   let noticeUntil = 0;
+  let outFor = 0; // s od mojego upadku albo wykluczenia online
   const netInfo = document.createElement('div');
   netInfo.id = 'net';
-  netInfo.style.cssText =
-    'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:20;color:#fff;font:800 18px Archivo,system-ui,sans-serif;text-shadow:0 2px 6px #000;pointer-events:none;text-align:center';
   document.body.append(netInfo);
+  const notice = (text: string) => {
+    if (netInfo.textContent === text) return;
+    const board = document.createElement('div');
+    board.className = 'board';
+    board.textContent = text;
+    netInfo.replaceChildren(...(text ? [board] : []));
+  };
   const say = (text: string, ms = 5000) => {
-    netInfo.textContent = text;
+    notice(text);
     noticeUntil = performance.now() + ms;
   };
   /** Stan w kolejności widoku: kamera, HUD i dźwięk zawsze śledzą motocykl pierwszy. */
   const seen = (s: State): State =>
-    online ? { ...s, bikes: order.map((i) => s.bikes[i]!), drivers: order.map((i) => s.drivers[i]!) } : s;
+    online
+      ? {
+          ...s,
+          bikes: order.map((i) => s.bikes[i]!),
+          drivers: order.map((i) => s.drivers[i]!),
+          offender: s.offender === null ? null : order.indexOf(s.offender),
+        }
+      : s;
 
   const startOnline = (msg: StartMsg) => {
     const lobby = rooms.lobby();
@@ -312,6 +326,19 @@ export function startGame() {
     if (message) say(message);
   }
 
+  /** Wypadliśmy z biegu, ale nie z pokoju. */
+  function backToRoom(message: string) {
+    online?.stop();
+    online = null;
+    hud.online(false);
+    view.setCast(RIDERS);
+    hud.cast(RIDERS);
+    restart();
+    enter('menu');
+    rooms.show();
+    say(message);
+  }
+
   /** Jeden krok symulacji online. */
   const stepOnline = () => {
     const m = online!;
@@ -321,7 +348,9 @@ export function startGame() {
     state = s.state;
     if (state.phase === 'racing' && prev.phase !== 'racing') trackHeat('start', gameMode(), track, m.msg.slots.length);
     netWait = !moved && s.waiting() ? netWait + DT : 0;
-    if (m.watch()) return leaveOnline('Gospodarz wyszedł. Wyścig przerwany.');
+    const gone = m.watch();
+    if (gone === 'hostGone') return leaveOnline('Gospodarz wyszedł. Wyścig przerwany.');
+    if (gone === 'dropped') return backToRoom('Brak łączności. Bieg pojechał bez Ciebie.');
     if (!s.confirmed()) {
       waited = 0;
       return;
@@ -335,6 +364,7 @@ export function startGame() {
   };
 
   function command(c: Command) {
+    if (c === 'camera') return view.watching() ? view.nextCamera() : undefined;
     if (online) {
       if (c === 'menu') return leaveOnline();
       if (mode !== 'results' || (c !== 'go' && c !== 'reset')) return;
@@ -475,7 +505,8 @@ export function startGame() {
 
   let last = performance.now();
   let pending = 0;
-  const frame = (now: number) => {
+  /** Kroki symulacji należne od ostatniego razu; zwraca upływ czasu w s. */
+  const advance = (now: number) => {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     pending += dt;
@@ -509,8 +540,24 @@ export function startGame() {
       } else if (mode === 'heat' && state.phase === 'finished' && (waited += DT) > RESULTS_DELAY) enter('results');
     }
     if (online) state = online.session.state; // rollback może podmienić obiekt stanu
-    if (online && netWait > 0.4) netInfo.textContent = 'Czekam na innych graczy…';
-    else if (performance.now() > noticeUntil) netInfo.textContent = '';
+    return dt;
+  };
+
+  // Przeglądarka nie rysuje karty w tle, a inni w pokoju czekają na nasze paczki: bieg online
+  // liczy wtedy zegar z workera, którego tak nie dławi.
+  new Worker(new URL('../online/ticker.worker.ts', import.meta.url), { type: 'module' }).onmessage = () => {
+    if (online && document.hidden) advance(performance.now());
+  };
+
+  const frame = (now: number) => {
+    const dt = advance(now);
+    if (online && netWait > 0.4) notice('Czekam na innych graczy…');
+    else if (performance.now() > noticeUntil) notice('');
+    // online po upadku oglądamy resztę wyścigu; chwila zwłoki, żeby zobaczyć sam upadek
+    const mine = seen(state).bikes[0]!;
+    const broken = online?.session.broken();
+    outFor = online && mode === 'heat' && isOut(mine) && !broken ? outFor + dt : 0;
+    view.watch(outFor > WATCH_DELAY);
     const views = mode === 'menu' ? 1 : players;
     view.draw(seen(prev), seen(state), pending / DT, dt, views);
     // po biegu (tabela wyników) zostaje stadion, w menu i między biegami turnieju jest cisza
