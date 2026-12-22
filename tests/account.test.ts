@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { visit } from '../src/account/analytics';
+import { addActive, visit } from '../src/account/analytics';
 import { applyProfile, NICK } from '../src/account/profile';
 import { merge, stable } from '../src/account/sync';
 import { ENTRANTS } from '../src/competition/riders';
@@ -54,5 +54,13 @@ describe('kafelek Profil', () => {
     expect(profileTile(menuHtml(view))).toContain('disabled');
     expect(profileTile(menuHtml({ ...view, account: null }))).not.toContain('disabled');
     expect(menuHtml({ ...view, account: '<b>' })).not.toContain('<b>');
+  });
+});
+
+describe('czas sesji', () => {
+  it('liczy tylko czas widocznej karty, a długą przerwę przycina', () => {
+    expect(addActive(5000, null, 999_000)).toBe(5000);
+    expect(addActive(5000, 1000, 61_000)).toBe(65_000);
+    expect(addActive(0, 0, 3_600_000)).toBe(90_000);
   });
 });

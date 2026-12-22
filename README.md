@@ -94,7 +94,7 @@ do schowka jako JSON; na stałe wpisuje się je w `src/sim/config.ts`.
 Gość gra jak dotąd. Po zalogowaniu przez Google: nick, kraj i kevlar oraz turniej zapisany na koncie.
 Baza i uprawnienia (RLS) są w `supabase/migrations/`; integracja GitHub w Supabase wdraża je z `main`.
 Adres projektu i publiczny klucz są w `.env`; bez nich przycisk logowania się nie pokazuje.
-Analityka nie ma identyfikatora gracza, liczy tylko poza `npm run dev`; zapytania w `supabase/analityka.sql`.
+Analityka nie ma identyfikatora gracza (sesja to losowy numer na czas otwartej karty), liczy tylko poza `npm run dev`; zapytania w `supabase/analityka.sql`.
 Premium testowo, w SQL Editor:
 
 ```sql

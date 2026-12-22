@@ -86,6 +86,27 @@ describe('przechowywanie statystyk', () => {
   });
 });
 
+describe('sesje', () => {
+  const ping = (seconds: number, starts: number, visible = true) =>
+    as(null, `select ping('${B}', ${seconds}, 0, ${starts}, 0, ${visible})`);
+  it('gość tylko zgłasza sygnał, a liczniki nie maleją', async () => {
+    await ping(60, 2);
+    await ping(10, 1, false);
+    const rows = (await db.query('select seconds, starts, visible from sessions')).rows;
+    expect(rows).toEqual([{ seconds: 60, starts: 2, visible: false }]);
+    await expect(as(null, 'select * from sessions')).rejects.toThrow(/permission denied/);
+    await expect(as(A, 'delete from sessions')).rejects.toThrow(/permission denied/);
+    await expect(ping(100_000, 1)).rejects.toThrow(/check/);
+  });
+  it('przyjmują wyścig online w zdarzeniach', async () => {
+    await as(null, `insert into events (type, mode, track, days) values ('start', 'online', 0, 0)`);
+  });
+  it('zapytania raportu działają na tym schemacie', async () => {
+    const sql = import.meta.glob<string>('../supabase/analityka.sql', { query: '?raw', import: 'default', eager: true });
+    await db.exec(Object.values(sql)[0]!);
+  });
+});
+
 describe('usunięcie konta', () => {
   it('kasuje tylko własne konto razem z danymi', async () => {
     await expect(as(null, 'select delete_account()')).rejects.toThrow(/permission denied/);
