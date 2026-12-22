@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
 /*
- * Szpryca spod tylnego koła: ciężkie grudki lecące łukiem i lekki pył, który chwilę wisi.
+ * Szpryca spod tylnego koła: gęsty pióropusz drobnej nawierzchni przy kole, ciężkie grudki
+ * lecące łukiem i lekki pył, który chwilę wisi.
  * Czysta ozdoba, więc może używać Math.random.
  */
 
@@ -21,6 +22,23 @@ function clodSprite() {
     ctx.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r);
   }
   ctx.fill();
+  return new THREE.CanvasTexture(c);
+}
+
+/** Garść drobin: z wielu takich powstaje ziarnisty pióropusz. */
+function gritSprite() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d')!;
+  for (let i = 0; i < 70; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = Math.random() * 28;
+    const light = 150 + Math.floor(Math.random() * 105);
+    ctx.fillStyle = `rgb(${light},${light},${light})`;
+    ctx.beginPath();
+    ctx.arc(32 + Math.cos(a) * d, 32 + Math.sin(a) * d, 1.2 + Math.random() * 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
   return new THREE.CanvasTexture(c);
 }
 
@@ -176,8 +194,13 @@ const whole = (amount: number) => Math.floor(amount + Math.random());
 export function createDust(clodCount: number, puffCount: number) {
   const group = new THREE.Group();
   const clods = createPool(clodCount, { color: 0xa8623c, map: clodSprite(), gravity: 9.81, drag: 0.9, grow: 0, opacity: 1.4 });
-  const puffs = createPool(puffCount, { color: 0xd0a07c, map: puffSprite(), gravity: -0.12, drag: 1.7, grow: 1.5, opacity: 0.6 });
-  group.add(puffs.points, clods.points);
+  const grit = createPool(clodCount, { color: 0x9a5535, map: gritSprite(), gravity: 7, drag: 1.4, grow: 0.7, opacity: 1 });
+  const puffs = createPool(puffCount, { color: 0xbd8a68, map: puffSprite(), gravity: -0.12, drag: 1.7, grow: 1.5, opacity: 0.5 });
+  // wszystkie pule leżą w zerze układu, więc kolejność trzeba podać: pył, na nim pióropusz i grudki
+  puffs.points.renderOrder = 1;
+  grit.points.renderOrder = 2;
+  clods.points.renderOrder = 3;
+  group.add(puffs.points, grit.points, clods.points);
   // mniejsza pula to po prostu rzadsza szpryca
   const density = Math.min(1, clodCount / 1600);
 
@@ -188,13 +211,25 @@ export function createDust(clodCount: number, puffCount: number) {
      * Grudki biorą jej część, bo inaczej kamera uciekałaby im w ułamek sekundy. `strength` 0..1,5
      */
     roost(x: number, z: number, dx: number, dz: number, mx: number, mz: number, strength: number, dt: number) {
-      for (let n = whole(strength * 620 * density * dt); n > 0; n--) {
+      for (let n = whole(strength * 420 * density * dt); n > 0; n--) {
         const speed = 3 + Math.random() * 8;
-        const up = 0.6 + Math.random() * Math.random() * 4.5;
+        const up = 1 + Math.random() * Math.random() * 5;
         clods.spawn(
           x + spread(0.25), 0.1 + Math.random() * 0.15, z + spread(0.25),
-          mx * 0.72 + dx * speed + spread(3), up, mz * 0.72 + dz * speed + spread(3),
-          0.05 + Math.random() * Math.random() * 0.18, 0.5 + Math.random() * 0.7,
+          mx * 0.78 + dx * speed + spread(3), up, mz * 0.78 + dz * speed + spread(3),
+          0.035 + Math.random() * Math.random() * 0.085, 0.5 + Math.random() * 0.7,
+        );
+      }
+      // pióropusz trzyma się koła: bierze prawie całą prędkość motocykla i szybko gaśnie
+      for (let n = whole(strength * 380 * density * dt); n > 0; n--) {
+        const speed = 2 + Math.random() * 7;
+        const up = 0.8 + Math.random() * 3.6 * Math.min(1, strength);
+        // punkt startu rozsmarowany po drodze z tej klatki, żeby nie leciały osobne kępy
+        const late = Math.random() * dt;
+        grit.spawn(
+          x - mx * late + spread(0.2), 0.08 + Math.random() * 0.2, z - mz * late + spread(0.2),
+          mx * 0.86 + dx * speed + spread(2.4), up, mz * 0.86 + dz * speed + spread(2.4),
+          0.13 + Math.random() * 0.2, 0.2 + Math.random() * 0.26,
         );
       }
       this.cloud(x + dx * 0.5, z + dz * 0.5, mx * 0.55 + dx * 2.5, mz * 0.55 + dz * 2.5, strength, dt);
@@ -211,14 +246,17 @@ export function createDust(clodCount: number, puffCount: number) {
     },
     update(dt: number) {
       clods.update(dt);
+      grit.update(dt);
       puffs.update(dt);
     },
     clear() {
       clods.clear();
+      grit.clear();
       puffs.clear();
     },
     dispose() {
       clods.dispose();
+      grit.dispose();
       puffs.dispose();
     },
   };

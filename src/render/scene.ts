@@ -2,10 +2,13 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Config } from '../sim/config';
 import { rad, wrapAngle } from '../sim/math';
+import { locate } from '../sim/track';
 import type { Bike, State } from '../sim/types';
 import { RIDERS, type Look } from '../ui/riders';
 import { createBikeModel, type BikeModel } from './bikeModel';
 import { createDust } from './dust';
+import type { Point } from './ragdoll';
+import { createJolt, updateJolt, type Jolt } from './jolt';
 import { createLight } from './light';
 import { createRuts } from './ruts';
 import { createGovernor, degrade, loadChoice, profileFor, type Choice, type Profile } from './quality';
@@ -41,6 +44,7 @@ export function createView(cfg: Config) {
   let cast = RIDERS;
   const built = new Map<string, BikeModel>();
   const models: BikeModel[] = [];
+  const jolts: Jolt[] = [];
 
   apply(profile);
 
@@ -87,6 +91,7 @@ export function createView(cfg: Config) {
     },
     reset() {
       for (const v of views) v.snap = true;
+      jolts.length = 0;
       dust.clear();
       ruts.clear();
     },
@@ -109,17 +114,23 @@ export function createView(cfg: Config) {
         const p = prev.bikes[i] ?? b;
         const x = p.x + (b.x - p.x) * alpha;
         const y = p.y + (b.y - p.y) * alpha;
-        const heading = p.heading + wrapAngle(b.heading - p.heading) * alpha;
+        const jolt = (jolts[i] ??= createJolt());
+        const fresh = b.wobble > p.wobble;
+        updateJolt(jolt, b, cur.bikes, cfg.collision.wobbleKick, dt);
+        // przy nowym kontakcie nie interpolujemy kierunku: szarpnięcie osi wygładza jolt.yaw
+        const heading = fresh ? b.heading + jolt.yaw : p.heading + wrapAngle(b.heading - p.heading) * alpha + jolt.yaw;
         shade(model);
         model.root.position.set(x, 0, -y);
         model.root.rotation.y = heading;
         model.lean.rotation.x = b.fallen ? -rad(85) * Math.sign(b.turn || 1) : -b.lean;
-        if (!b.fallen && b.wobble > 0) model.lean.rotation.x += Math.sin(b.wobble * 40) * b.wobble * (0.1 + 0.4 * b.shake);
+        model.lean.rotation.x += jolt.roll.x;
         model.lean.position.y = b.fallen ? 0.22 : 0;
-        model.front.rotation.y = b.fallen ? 0 : Math.max(-0.9, Math.min(0.9, b.slip));
+        model.front.rotation.y = b.fallen ? 0 : Math.max(-0.9, Math.min(0.9, b.slip - jolt.yaw + jolt.steer.x));
         const turned = b.fallen ? 0 : (Math.hypot(b.vx, b.vy) * dt) / model.wheelRadius;
         for (const w of model.wheels) w.rotation.z -= turned;
-        model.pose(b.fallen ? 0 : b.lean);
+        // p to stan sprzed upadku, więc ma jeszcze prędkość, z jaką zawodnik wylatuje
+        if (b.fallen) model.crash(dt, p.vx, -p.vy, fence);
+        else model.pose(b.lean, jolt.sway.x, jolt.roll.x);
         spray(b, x, y, heading, dt);
         ruts.track(i, b.fallen ? null : x - Math.cos(heading) * 0.8, b.fallen ? 0 : -(y - Math.sin(heading) * 0.8), b.slip);
         // przy bandzie podnosi się kurz, także przy samym dotknięciu
@@ -201,6 +212,13 @@ export function createView(cfg: Config) {
     const fx = Math.cos(heading);
     const fy = Math.sin(heading);
     dust.roost(x - fx * 0.8, -(y - fy * 0.8), -fx, fy, b.vx, -b.vy, strength, dt);
+  }
+
+  /** Banda dla leżącego zawodnika; symulacja ma y na północ, scena z na południe. */
+  function fence(p: Point, radius: number) {
+    const loc = locate(cfg, p.x, -p.z);
+    const over = loc.offset + radius - loc.width;
+    return over > 0 ? { nx: loc.nx, nz: -loc.ny, over } : null;
   }
 
   function follow(view: (typeof views)[number], b: Bike, x: number, y: number, heading: number, dt: number, chase: typeof CHASE.full) {

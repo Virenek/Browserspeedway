@@ -47,6 +47,7 @@ export function createRuts() {
     new THREE.MeshBasicMaterial({ map: profileTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide }),
   );
   mesh.frustumCulled = false;
+  mesh.renderOrder = -1; // leży na torze: szpryca i pył mają go zasłaniać, nie odwrotnie
 
   /** gdzie skończył się ślad każdego motocykla i jak leżała jego krawędź */
   const ends: ({ x: number; z: number; ax: number; az: number } | undefined)[] = [];

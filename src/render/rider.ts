@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createRagdoll, JOINTS, type Joint, type Pose, type Ragdoll, type Wall } from './ragdoll';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Pattern, Suit } from '../ui/riders';
@@ -27,9 +28,11 @@ const BEND: [string, number][] = [
 const PATTERNS: Pattern[] = ['sleeves', 'halves', 'chevron', 'stripes'];
 
 export interface Rider {
+  /** Po upadku: zawodnik spada z motocykla i koziołkuje; (vx, vz) to jego prędkość w chwili upadku. */
+  crash(dt: number, vx: number, vz: number, wall?: Wall): void;
   root: THREE.Group;
   /** grips – układ, który skręca razem z kierownicą; origin – jego położenie przy prostej kierownicy */
-  pose(lean: THREE.Object3D, grips: THREE.Object3D, origin: THREE.Vector3, turn: number): void;
+  pose(lean: THREE.Object3D, grips: THREE.Object3D, origin: THREE.Vector3, turn: number, sway: number, roll: number): void;
 }
 
 /**
@@ -147,6 +150,14 @@ function materialFor(name: string, helmet: THREE.Color, suit: Suit): THREE.Mater
   }
 }
 
+/** Kości, z których czytane są punkty ragdolla; głowę zastępuje środek kasku. */
+const JOINT_BONE: Record<Exclude<Joint, 'head'>, string> = {
+  pelvis: 'pelvis', chest: 'neck_01',
+  shoulderL: 'upperarm_l', shoulderR: 'upperarm_r', elbowL: 'lowerarm_l', elbowR: 'lowerarm_r',
+  handL: 'hand_l', handR: 'hand_r', hipL: 'thigh_l', hipR: 'thigh_r',
+  kneeL: 'calf_l', kneeR: 'calf_r', footL: 'foot_l', footR: 'foot_r',
+};
+
 export function createRider(helmetColor: string, suit: Suit): Rider {
   const root = new THREE.Group();
   const color = new THREE.Color(helmetColor);
@@ -159,8 +170,14 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
   const shaped: THREE.Mesh[] = []; // kurtka i spodnie z kształtami z symulacji
   const rest = new Map<THREE.Object3D, THREE.Quaternion>();
   let body: THREE.Object3D | undefined;
+  let seatX = 0;
   let seatY = 0;
   let seatZ = 0;
+  let last: Pose | undefined; // stawy z ostatniej klatki na siodle: stąd startuje ragdoll
+  let doll: Ragdoll | undefined;
+  // gdzie kask siedzi względem kości głowy
+  const helmetOffset = new THREE.Vector3();
+  const helmetTurn = new THREE.Quaternion();
   load()
     .then((scene) => {
       body = clone(scene);
@@ -181,6 +198,7 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       body.updateMatrixWorld(true);
       const pelvis = bones.get('pelvis')!.getWorldPosition(new THREE.Vector3());
       body.position.copy(PELVIS).sub(pelvis);
+      seatX = body.position.x;
       seatY = body.position.y;
       seatZ = body.position.z;
       // kask jedzie osobno: stawiamy go na głowie po ułożeniu pozy
@@ -252,18 +270,98 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
     aim(bone(`thumb_02_${s}`), bone(`thumb_03_${s}`), thumb(0.013, 0.032, 0));
   };
 
+  const worldQ = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion());
+
+  function remember() {
+    last = {} as Pose;
+    for (const joint of JOINTS)
+      last[joint] = worldPos(joint === 'head' ? helmet : bone(JOINT_BONE[joint]));
+    const inverse = worldQ(bone('Head')).invert();
+    helmetOffset.copy(last.head).sub(worldPos(bone('Head'))).applyQuaternion(inverse);
+    helmetTurn.copy(inverse).multiply(worldQ(helmet));
+  }
+
+  /** Układa szkielet według punktów ragdolla. */
+  function follow(p: Pose) {
+    for (const [o, q] of rest) o.quaternion.copy(q);
+    root.updateWorldMatrix(true, true);
+    const v = (j: Joint) => new THREE.Vector3(p[j].x, p[j].y, p[j].z);
+    // miednica: obrót całego ciała z bioder i tułowia, potem przesunięcie
+    const basis = (right: THREE.Vector3, up: THREE.Vector3) => {
+      const y = up.normalize();
+      const x = right.addScaledVector(y, -right.dot(y)).normalize();
+      return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+    };
+    const now = basis(worldPos(bone('thigh_r')).sub(worldPos(bone('thigh_l'))), worldPos(bone('neck_01')).sub(worldPos(bone('pelvis'))));
+    turn(bone('pelvis'), basis(v('hipR').sub(v('hipL')), v('chest').sub(v('pelvis'))).multiply(now.invert()));
+    body!.position.add(v('pelvis').sub(worldPos(bone('pelvis'))).applyQuaternion(worldQ(root).invert()));
+    body!.updateWorldMatrix(false, true);
+    aim(bone('spine_01'), bone('neck_01'), v('chest'));
+    aim(bone('neck_01'), bone('Head'), v('head'));
+    const right = v('hipR').sub(v('hipL')).add(v('shoulderR')).sub(v('shoulderL')).normalize();
+    const front = v('chest').sub(v('pelvis')).normalize().cross(right);
+    /**
+     * Górna kość kończyny dostaje nie tylko kierunek, ale i skręt: kolano i łokieć muszą się
+     * zginać w tę stronę, w którą zgina się siatka, inaczej strój łamie się w stawie.
+     */
+    const limb = (upper: THREE.Object3D, lower: THREE.Object3D, end: THREE.Object3D, middle: THREE.Vector3, tip: THREE.Vector3, flex: THREE.Vector3) => {
+      const was = worldPos(lower).sub(worldPos(upper)).normalize();
+      const now = middle.clone().sub(worldPos(upper)).normalize();
+      turn(upper, basis(flex, now.clone()).multiply(basis(front.clone(), was.clone()).invert()));
+      aim(upper, lower, middle);
+      aim(lower, end, tip);
+    };
+    for (const [s, side] of [['l', 'L'], ['r', 'R']] as const) {
+      const [elbow, hand, knee, foot] = [v(`elbow${side}`), v(`hand${side}`), v(`knee${side}`), v(`foot${side}`)];
+      // łokieć: płaszczyzna faktycznego zgięcia; przy prostej ręce przeważa naturalna
+      const arm = elbow.clone().sub(v(`shoulder${side}`)).normalize();
+      const fore = hand.clone().sub(elbow).normalize();
+      const bent = fore.addScaledVector(arm, -fore.dot(arm));
+      const natural = right.clone().cross(arm).addScaledVector(front, Math.abs(arm.dot(right)));
+      limb(bone(`upperarm_${s}`), bone(`lowerarm_${s}`), bone(`hand_${s}`), elbow, hand, bent.addScaledVector(natural, 0.3));
+      // rzepka w przód uda
+      const kneecap = right.clone().cross(knee.clone().sub(v(`hip${side}`)).normalize());
+      limb(bone(`thigh_${s}`), bone(`calf_${s}`), bone(`foot_${s}`), knee, foot, kneecap);
+    }
+    const head = worldQ(bone('Head'));
+    helmet.position.copy(root.parent!.worldToLocal(helmetOffset.clone().applyQuaternion(head).add(worldPos(bone('Head')))));
+    helmet.quaternion.copy(worldQ(root).invert().multiply(head).multiply(helmetTurn));
+  }
+
   return {
     root,
-    pose(lean, grips, origin, turnLean) {
+    crash(dt, vx, vz, wall) {
+      if (!body || !last) return;
+      if (!doll) {
+        for (const mesh of shaped) {
+          mesh.morphTargetInfluences![mesh.morphTargetDictionary!.prosto!] = 1;
+          mesh.morphTargetInfluences![mesh.morphTargetDictionary!.skret!] = 0;
+        }
+        const speed = Math.hypot(vx, vz) || 1;
+        const hips = last.pelvis.y;
+        const start = last;
+        // im wyżej punkt, tym szybciej leci: zawodnik przewraca się przez kierownicę
+        doll = createRagdoll(start, (joint) => {
+          const high = start[joint].y - hips;
+          const over = 1 + 4 * high / speed;
+          return { x: vx * 0.9 * over, y: 1.8 + 3 * high, z: vz * 0.9 * over };
+        }, wall);
+      }
+      doll.step(dt);
+      follow(doll.points);
+    },
+    pose(lean, grips, origin, turnLean, sway, roll) {
       if (!body) return;
       for (const [o, q] of rest) o.quaternion.copy(q);
+      doll = undefined;
+      body.position.x = seatX;
       // 0 na prostej, 1 w pełnym złożeniu; skręt jest zawsze w lewo
       const t = THREE.MathUtils.smoothstep(turnLean, 0.1, 0.5);
       for (const mesh of shaped) {
         mesh.morphTargetInfluences![mesh.morphTargetDictionary!.prosto!] = 1 - t;
         mesh.morphTargetInfluences![mesh.morphTargetDictionary!.skret!] = t;
       }
-      body.position.z = seatZ + 0.06 * t;
+      body.position.z = seatZ + 0.06 * t - 0.08 * sway; // biodra kontrują tułów
       body.position.y = seatY - 0.025 * t; // w złożeniu pochylony tułów unosi pośladki
       lean.updateWorldMatrix(true, true);
       const frame = lean.getWorldQuaternion(new THREE.Quaternion());
@@ -278,6 +376,11 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       rotate('neck_01', across, 0.12 * t);
       rotate('spine_01', along, 0.25 * turnLean * t);
       rotate('neck_01', along, 0.35 * turnLean * t);
+      // po zderzeniu tułów leci osobno, a głowa stara się zostać w pionie
+      const neck = -0.7 * sway - 0.5 * roll;
+      rotate('spine_01', along, 0.6 * sway);
+      rotate('spine_02', along, 0.4 * sway);
+      rotate('neck_01', along, neck);
 
       const ground = lean.parent!;
       const heading = ground.getWorldQuaternion(new THREE.Quaternion());
@@ -307,8 +410,10 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       const up = new THREE.Vector3(0, 0.065, 0).applyQuaternion(bone('Head').getWorldQuaternion(new THREE.Quaternion()));
       helmet.position.copy(lean.worldToLocal(worldPos(bone('Head')).add(up))).x += 0.015;
       // głowa patrzy w łuk: trochę w dół, a w złożeniu trzyma się bliżej pionu
-      helmet.rotation.set(0.6 * turnLean * t, 0, -0.12);
+      helmet.rotation.set(0.6 * turnLean * t + sway + neck, 0, -0.12);
       helmet.visible = true;
+      lean.updateWorldMatrix(true, true);
+      remember();
     },
   };
 }
