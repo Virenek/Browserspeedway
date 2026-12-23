@@ -122,6 +122,8 @@ export function buildTrack(cfg: Config, profile: Profile, renderer: THREE.WebGLR
     dispose() {
       group.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
+        o.dispose(); // macierze i kolory instancji: krzesełka i kibice
+        if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose(); // każdy sędzia i ratownik ma własną teksturę kości
         o.geometry.dispose();
         for (const m of [o.material].flat()) {
           (m as THREE.MeshLambertMaterial).map?.dispose();
