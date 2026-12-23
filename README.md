@@ -35,7 +35,9 @@ z czarnym krzyżem (ostatnie okrążenie), szachownicę (meta), czerwoną po fal
 kasku wykluczonego; sędziowie na łukach flagi czerwone.
 
 `node scripts/zrzuty.mjs <katalog> <poziom>` (przy włączonym `npm run dev`, wymaga Chrome) robi zrzuty
-i mierzy czas rysowania klatki.
+i mierzy czas rysowania klatki. `node scripts/ujecia.mjs <katalog> --tor 0,2 --jakosc high,low` robi zdjęcia
+z biegu botów ze stałych kamer (te same w każdym przebiegu), a z `--pomiar` mierzy też czas klatki.
+`node scripts/poza.mjs` pokazuje z bliska sylwetkę jednego zawodnika w wybranym odcinku biegu.
 
 ## Tory
 W menu przyciskami albo **↑ ↓**: stadion klasyczny (400 m), Toruń, Rybnik, Leszno i Wrocław.
@@ -132,21 +134,30 @@ Później: pełny mecz (15 biegów, 3-2-1-0), zmienna nawierzchnia (`getGrip`).
 Pełna lista z licencjami: `CREDITS.md`.
 
 `public/models/bike.glb` to własny model motocykla, budowany od zera skryptem `scripts/bike.py`
-w Blenderze 5.3.
+w Blenderze 5.3. Malowanie, brud i metal nakłada gra: `src/render/livery.ts` (wzór z barw zawodnika)
+i `src/render/gear.ts` (jeden materiał na cały motocykl i kask).
 
 `public/models/rider.glb` to ciało z paczki
 [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) (Quaternius, CC0),
 bez twarzy i tekstur. `public/models/fan.glb` to jego lekka wersja dla publiczności; z tego samego
 ciała są też sędziowie i medycy.
 
+`public/textures/trees.webp` to drzewa wokół stadionu: `scripts/trees.py` hoduje je w Blenderze z gałęzi i liści,
+a gra pokazuje ich obrazy zwrócone do kamery (`src/render/trees.ts`). Dalsze rzędy publiczności to też obrazy,
+ale robione z modelu kibica przy starcie gry (`src/render/crowd.ts`). Bandę i tablice maluje `src/render/fence.ts`.
+
 `public/models/kit.glb` to strój i kask jeźdźca: `scripts/rider.py` buduje je w Blenderze na szkielecie
 z `rider.glb`, a barwy każdego zawodnika nakłada gra (`src/render/rider.ts`).
+
+Cień motocykla z zawodnikiem na średniej i wysokiej jakości daje mapa cieni (`src/render/light.ts`),
+a na niskiej jego sylwetka rysowana na torze (`src/render/groundShadow.ts`).
 
 Model motocykla powstaje z samego skryptu (`blender` musi być w PATH albo trzeba podać pełną ścieżkę);
 zawodnik i publiczność z surowych plików w `assets-src/` (poza gitem; adresy w nagłówkach skryptów):
 
 ```powershell
 npm run models:bike
+npm run models:trees
 npm run models:rider
 npm run models:poses  # po zmianie pozy zawodnika w src/render/rider.ts
 npm run models:kit    # po models:rider i models:poses

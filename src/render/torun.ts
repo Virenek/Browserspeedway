@@ -96,7 +96,7 @@ export function buildTorun(cfg: Config, group: THREE.Group, crowd: ReturnType<ty
     tiers: TIERS,
     color: ({ x, z, tier, row }) => seatColor(cfg, x, z, tier === 1, row),
     clear: lettered,
-    full: 0.3,
+    full: 0.88,
   });
 
   const side = THREE.DoubleSide;

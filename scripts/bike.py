@@ -29,16 +29,15 @@ def blender(p):
 
 # nazwa: (kolor liniowy, metaliczność, szorstkość)
 MATERIALS = {
-    'tyre': ((0.012, 0.012, 0.012), 0.0, 0.92),
-    'rim': ((0.55, 0.56, 0.58), 0.95, 0.28),
-    'chrome': ((0.72, 0.72, 0.74), 1.0, 0.22),
+    'tyre': ((0.030, 0.029, 0.028), 0.0, 0.95),
+    'rim': ((0.38, 0.385, 0.40), 0.95, 0.38),
+    'chrome': ((0.62, 0.62, 0.64), 1.0, 0.2),
     'alloy': ((0.32, 0.32, 0.33), 0.85, 0.45),
-    'engine': ((0.2, 0.2, 0.21), 0.8, 0.45),
-    'black': ((0.015, 0.015, 0.015), 0.1, 0.65),
-    'hose': ((0.75, 0.3, 0.32), 0.0, 0.35),
-    'white': ((0.8, 0.8, 0.78), 0.0, 0.4),
-    'frame': ((0.66, 0.67, 0.7), 1.0, 0.3),
-    # gra przemalowuje na kolor pola startowego
+    'engine': ((0.11, 0.11, 0.115), 0.7, 0.5),
+    'black': ((0.018, 0.018, 0.019), 0.0, 0.6),
+    'exhaust': ((0.60, 0.58, 0.55), 1.0, 0.3),
+    'frame': ((0.34, 0.345, 0.36), 1.0, 0.33),
+    # gra nakłada tu malowanie zawodnika
     'tank': ((0.01, 0.06, 0.55), 0.2, 0.3),
 }
 
@@ -127,11 +126,11 @@ class Part:
             rings.append(outer + inner[::-1])
         self.loft(rings, mat)
 
-    def plate(self, points, z, mat, thick=0.008, edge='white'):
-        """Płaski panel o gładkim obrysie w płaszczyźnie xy, na głębokości z, z obwódką."""
+    def plate(self, points, z, mat, thick=0.008):
+        """Płaski panel o gładkim obrysie w płaszczyźnie xy, na głębokości z, z gumową krawędzią."""
         outline = [(p.x, p.y) for p in spline([(x, y, 0) for x, y in points + points[:1]], 5)][:-1]
         self.slab(outline, z - thick / 2, z + thick / 2, mat)
-        self.tube([(x, y, z) for x, y in outline + outline[:2]], 0.006, edge, 6)
+        self.tube([(x, y, z) for x, y in outline[::2] + outline[:3:2]], 0.0045, 'black', 5)
 
     def build(self, location, parent=None):
         mesh = bpy.data.meshes.new(self.name)
@@ -177,14 +176,16 @@ def wheel(part, c, radius, rim_out, half, rim_half, knobs, knob, spokes):
     part.revolve(c, [(rim_out, -rim_half), (rim_out + height * 0.35, -half), (crown - height * 0.2, -half),
                      (crown, -half * 0.65), (crown, half * 0.65), (crown - height * 0.2, half),
                      (rim_out + height * 0.35, half), (rim_out, rim_half)], 'tyre', 56)
-    # kostki bieżnika na przemian po obu stronach
+    # kostki bieżnika: rzędy z dwiema na środku na przemian z trzema, skrajne schodzą na bok opony
     for k in range(knobs):
         a = 2 * math.pi * k / knobs
         d, t = V((math.cos(a), math.sin(a), 0)), V((-math.sin(a), math.cos(a), 0))
-        z = half * 0.4 * (1 if k % 2 else -1)
-        rings = [[c + d * r + t * (s * long / 2) + Z * (z + w * half * 0.38)
-                  for s, w in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for r in (crown - 0.006, radius)]
-        part.loft(rings, 'tyre')
+        for z, wide, drop in (((-0.36, 0.27, 0), (0.36, 0.27, 0)) if k % 2 else ((0, 0.24, 0), (-0.86, 0.2, 0.42), (0.86, 0.2, 0.42))):
+            rings = []
+            for r, taper in ((crown - 0.006, 1.0), (radius, 0.86)):
+                rings.append([c + d * (r - drop * height * 0.2 * (1 + e * (1 if z > 0 else -1))) + t * (s * long / 2 * taper)
+                              + Z * ((z + e * wide * taper) * half) for s, e in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+            part.loft(rings, 'tyre')
     w = rim_half
     part.revolve(c, [(rim_in, -w), (rim_out + 0.006, -w), (rim_out + 0.006, -w * 0.7), (rim_out - 0.006, -w * 0.5),
                      (rim_out - 0.006, w * 0.5), (rim_out + 0.006, w * 0.7), (rim_out + 0.006, w), (rim_in, w)],
@@ -203,7 +204,7 @@ def wheel(part, c, radius, rim_out, half, rim_half, knobs, knob, spokes):
 def sprocket(part, c):
     """Duża zębatka z otworami po lewej stronie tylnego koła."""
     centre = c + V((0, 0, -0.092))
-    part.disc(centre, 0.135, 0.006, 'chrome', 48)
+    part.disc(centre, 0.135, 0.006, 'alloy', 48)
     for k in range(6):
         a = 2 * math.pi * k / 6
         d = V((math.cos(a), math.sin(a), 0))
@@ -276,9 +277,9 @@ def build_body(body):
     # wydech po prawej: pętla przed silnikiem i tłumik obok tylnego koła
     pipe = spline([top + V((0.06, 0, 0.035)), (0.25, 0.54, 0.09), (0.27, 0.38, 0.12), (0.20, 0.23, 0.14),
                    (0.02, 0.19, 0.15), (-0.22, 0.22, 0.155)], 8)
-    body.tube(pipe, 0.025, 'chrome', 14)
+    body.tube(pipe, 0.025, 'exhaust', 14)
     body.tube([(-0.21, 0.219, 0.155), (-0.30, 0.235, 0.16), (-0.62, 0.285, 0.165), (-0.66, 0.29, 0.165)],
-              [0.027, 0.055, 0.055, 0.044], 'chrome', 22)
+              [0.027, 0.055, 0.055, 0.044], 'exhaust', 22)
     body.tube([(-0.65, 0.289, 0.165), (-0.73, 0.301, 0.165)], 0.022, 'black', 14)
     body.tube([(-0.42, 0.25, 0.13), (-0.42, 0.29, 0.085)], 0.008, 'frame', 6)
 
@@ -303,18 +304,18 @@ def build_body(body):
 
     # panele: pod siodłem, przy główce ramy i na przedniej rurze
     for s in both:
-        body.plate([(-0.37, 0.70), (-0.23, 0.705), (-0.09, 0.69), (-0.13, 0.60), (-0.23, 0.50), (-0.33, 0.57)],
-                   0.084 * s, 'tank')
+        body.plate([(-0.53, 0.705), (-0.32, 0.708), (-0.10, 0.69), (-0.125, 0.585), (-0.20, 0.475), (-0.36, 0.435),
+                    (-0.52, 0.47), (-0.555, 0.59)], 0.104 * s, 'tank')
         body.plate([(0.405, 0.875), (0.395, 0.775), (0.30, 0.725), (0.17, 0.755), (0.05, 0.752), (0.22, 0.822)],
                    0.052 * s, 'tank')
         body.plate([(0.355, 0.60), (0.345, 0.42), (0.285, 0.25), (0.20, 0.17), (0.215, 0.27), (0.265, 0.45),
                     (0.305, 0.585)], 0.09 * s, 'tank')
     body.disc((0.33, 0.885, 0), 0.02, 0.024, 'chrome', 14, (-0.4, 1, 0))
 
-    # siodło w biało-czarną kratkę
+    # czarne siodło z poprzecznymi żebrami
     seat = [(-0.42, 0.742, 0.012, 0.050), (-0.37, 0.728, 0.028, 0.078), (-0.27, 0.710, 0.030, 0.072),
             (-0.17, 0.705, 0.022, 0.048), (-0.09, 0.708, 0.012, 0.028)]
-    body.pill(seat, 'tank', 20)
+    body.pill(seat, 'black', 20)
 
     def seat_top(x):
         for (x0, y0, h0, w0), (x1, y1, h1, w1) in zip(seat, seat[1:]):
@@ -323,21 +324,18 @@ def build_body(body):
                 return y0 + h0 + (y1 + h1 - y0 - h0) * t, w0 + (w1 - w0) * t
         return seat[-1][1] + seat[-1][2], seat[-1][3]
 
-    nx, nz = 9, 4
-    for i in range(nx):
-        for j in range(nz):
-            rings = []
-            for x in (-0.415 + 0.031 * i, -0.415 + 0.031 * (i + 1)):
-                y, w = seat_top(x)
-                z0, z1 = (-0.85 + 1.7 * j / nz) * w, (-0.85 + 1.7 * (j + 1) / nz) * w
-                rings.append([V((x, y - 0.012, z0)), V((x, y + 0.004, z0)), V((x, y + 0.004, z1)), V((x, y - 0.012, z1))])
-            body.loft(rings, 'white' if (i + j) % 2 else 'black')
+    for i in range(8):
+        x = -0.40 + 0.036 * i
+        y, w = seat_top(x)
+        body.tube([(x, y - 0.016, -w * 0.96), (x, y - 0.002, -w * 0.72), (x, y + 0.001, 0), (x, y - 0.002, w * 0.72),
+                   (x, y - 0.016, w * 0.96)], 0.005, 'black', 5)
 
-    # smukły tylny błotnik z białą obwódką
+    # smukły tylny błotnik
     radius, width, drop = 0.410, 0.150, 0.036
     body.fender(REAR, radius, 42, 138, width, drop, 'tank', 24)
-    for s in both:
-        body.tube([(*arc(radius - drop, 42 + 96 * i / 24), s * width / 2) for i in range(25)], 0.006, 'white', 6)
+    # przewód świecy i olej: drobiazgi, które łapią oko przy silniku
+    body.tube(spline([(0.17, 0.62, 0.02), (0.13, 0.665, 0.05), (0.02, 0.66, 0.06), (-0.06, 0.60, 0.04)], 5), 0.006, 'black', 6)
+    body.tube(spline([(0.155, 0.40, -0.09), (0.21, 0.46, -0.10), (0.19, 0.57, -0.085), (0.10, 0.64, -0.06)], 5), 0.007, 'black', 6)
 
     for s in both:
         body.tube([(-0.045, 0.375, 0.07 * s), (-0.04, 0.38, 0.17 * s)], 0.012, 'engine', 8)
@@ -364,11 +362,11 @@ def build_front(front):
         front.tube([link, low], 0.012, 'alloy', 8)
         front.tube([low + V((0.02, 0.02, 0)), low.lerp(up, 0.18) + V((0.035, 0, 0))], 0.007, 'chrome', 8)
         front.disc(low + V((0, 0, 0.018 * s)), 0.019, 0.018, 'chrome', 12)
-        # wysoka kierownica z czerwonymi manetkami i dźwigniami
+        # wysoka kierownica z czarnymi manetkami i dźwigniami
         bar = spline([(0.385, 0.955, 0.035 * s), (0.372, 1.03, 0.075 * s), (0.35, 1.058, 0.15 * s),
                       (0.337, 1.062, 0.29 * s), (0.325, 1.062, 0.42 * s)], 5)
         front.tube(bar, 0.011, 'chrome', 10)
-        front.tube([(0.3355, 1.0622, 0.305 * s), (0.325, 1.062, 0.42 * s)], 0.018, 'tank', 12)
+        front.tube([(0.3355, 1.0622, 0.305 * s), (0.325, 1.062, 0.42 * s)], 0.018, 'black', 12)
         front.tube([(0.352, 1.064, 0.285 * s), (0.405, 1.066, 0.31 * s), (0.392, 1.064, 0.40 * s)], 0.005, 'black', 6)
         # linki w luźnych pętlach
         front.tube(spline([(0.355, 1.064, 0.28 * s), (0.47, 1.09, 0.17 * s), (0.485, 1.0, 0.05 * s),
@@ -380,7 +378,7 @@ def build_front(front):
         front.slab([(x - 0.028, y - 0.01), (x + 0.024, y - 0.01), (x + 0.018, y + 0.012), (x - 0.034, y + 0.012)],
                    -0.092, 0.092, 'alloy')
     front.tube([(FRONT.x, FRONT.y, -0.095), (FRONT.x, FRONT.y, 0.095)], 0.009, 'chrome')
-    front.fender(FRONT, 0.412, 52, 140, 0.075, 0.016, 'white', 22)
+    front.fender(FRONT, 0.412, 52, 140, 0.085, 0.016, 'tank', 22)
     for s in (1, -1):
         front.tube([(0.55, 0.66, 0.072 * s), (0.62, 0.72, 0.035 * s)], 0.005, 'alloy', 6)
     front.tube([(0.47, 0.885, 0), (0.515, 0.90, 0)], 0.012, 'engine', 6)  # uchwyt tablicy
@@ -423,10 +421,10 @@ def main():
     front = Part('front', PIVOT)
     build_front(front)
     rear_wheel = Part('rearWheel', REAR)
-    wheel(rear_wheel, REAR, REAR_R, 0.250, 0.062, 0.036, 30, (0.038, 0.022), 36)
+    wheel(rear_wheel, REAR, REAR_R, 0.250, 0.062, 0.036, 42, (0.026, 0.02), 36)
     sprocket(rear_wheel, REAR)
     front_wheel = Part('frontWheel', FRONT)
-    wheel(front_wheel, FRONT, FRONT_R, 0.305, 0.022, 0.017, 56, (0.016, 0.01), 36)
+    wheel(front_wheel, FRONT, FRONT_R, 0.305, 0.026, 0.017, 60, (0.019, 0.011), 36)
 
     body.build((0, 0, 0))
     rear_wheel.build(REAR)

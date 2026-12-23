@@ -7,7 +7,7 @@ import { buildLandscape } from './landscape';
 import { buildTorun } from './torun';
 import { createOfficials } from './officials';
 import { createScoreboard } from './scoreboard';
-import { bake, box, mesh, pick } from './parts';
+import { bake, box, floodlight, mesh, pick } from './parts';
 import type { Profile } from './quality';
 import { STADIUMS } from './stadiums';
 import { createTractor } from './vehicles';
@@ -31,14 +31,14 @@ function paddock(group: THREE.Group, z: number) {
   }
 }
 
-export function createScenery(cfg: Config, profile: Profile) {
+export function createScenery(cfg: Config, profile: Profile, renderer: THREE.WebGLRenderer) {
   const group = new THREE.Group();
   const { straightLength: L, straightWidth: width, bendWidth } = cfg.track;
   const fence = innerRadius(cfg) + width;
   const end = L / 2 + innerRadius(cfg) + bendWidth; // najdalszy punkt łuku
 
   const classic = cfg.track.venue === 'classic';
-  const crowd = createCrowd(profile.lightCrowd, profile.crowd);
+  const crowd = createCrowd(renderer, profile.lightCrowd, profile.fanRows, profile.crowd);
   group.add(crowd.group);
   if (classic) {
     crowd.stand(L, 0, fence + 5, 0, false, 5); // prosta startowa: niska i bez dachu
@@ -48,13 +48,14 @@ export function createScenery(cfg: Config, profile: Profile) {
     bake(crowd.group);
   } else if (cfg.track.venue === 'torun') buildTorun(cfg, group, crowd);
   else STADIUMS[cfg.track.venue]!(cfg, group, crowd);
+  crowd.finish();
 
   // po sklejeniu reszty, bo ekran ma własne płótno i ramę
   const scoreboard = createScoreboard(cfg);
 
   const officials = createOfficials(cfg, profile.lightCrowd);
   group.add(officials.group);
-  const landscape = buildLandscape(profile.trees);
+  const landscape = buildLandscape(cfg, profile.trees);
   group.add(landscape);
   if (classic) paddock(group, -(fence + 27));
   const tractor = createTractor();
@@ -70,10 +71,7 @@ export function createScenery(cfg: Config, profile: Profile) {
       mast.rotation.y = Math.atan2(-mast.position.x, -mast.position.z); // lampy w stronę środka
       group.add(mast);
       mesh(mast, new THREE.CylinderGeometry(0.25, 0.5, 24, 8), 0x8b909a, 0, 12, 0);
-      box(mast, 0x3a4150, [4.4, 2.6, 0.4], 0, 24.6, 0);
-      for (let i = 0; i < 4; i++) {
-        for (let j = 0; j < 2; j++) box(mast, 0xfff6cf, [0.8, 0.9, 0.15], -1.5 + i, 24 + j * 1.2, 0.25);
-      }
+      floodlight(mast, 25.4, 5, 3);
     }
   }
 

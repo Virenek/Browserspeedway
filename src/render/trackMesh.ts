@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import type { Config } from '../sim/config';
-import { innerRadius, pointOnTrack, trackLength } from '../sim/track';
+import { innerRadius, pointOnTrack } from '../sim/track';
 import type { State } from '../sim/types';
-import { bake } from './parts';
+import { around } from './bowl';
+import { buildBoards, buildFence } from './fence';
+import { bake, box } from './parts';
+import { buildKerb } from './kerb';
 import type { Profile } from './quality';
 import { ribbon } from './ribbon';
 import { createScenery } from './scenery';
 import { createStartGate } from './startGate';
-import { buildSurface, grassTexture } from './surface';
-import { concreteTexture, FENCE_PANELS, fenceTexture, netTexture } from './textures';
+import { buildSurface, grassMaterial, grassTexture } from './surface';
+import { concreteTexture, netTexture } from './textures';
 
 const SEGMENTS = 240;
 
@@ -23,61 +26,69 @@ function shadows(root: THREE.Object3D, receivers: THREE.Object3D[], distant: THR
   for (const r of receivers) r.receiveShadow = true;
 }
 
-export function buildTrack(cfg: Config, profile: Profile) {
+/** Pas za bandą: przetarta trawa ze szlaką, chodnik, siatka na słupkach i żółte furtki. */
+function buildStrip(cfg: Config, group: THREE.Group, lawn: THREE.Texture) {
+  const side = THREE.DoubleSide;
+  const at = (out: number, h: number) => ({ off: 'outer' as const, h, out });
+  const grass = lawn.clone();
+  grass.repeat.set(1.2, 0.2);
+  const verge = ribbon(cfg, at(0.2, -0.012), at(2.5, -0.012), new THREE.MeshLambertMaterial({ map: grass, color: 0xd8c3a4, side }));
+  const slabs = concreteTexture();
+  slabs.repeat.set(3, 1);
+  const path = ribbon(cfg, at(2.5, -0.01), at(6, -0.01), new THREE.MeshLambertMaterial({ map: slabs, color: 0xb9b6ae, side }));
+  group.add(verge, path);
+
+  const wire = netTexture();
+  wire.repeat.set(10, 1);
+  const net = new THREE.MeshLambertMaterial({ map: wire, transparent: true, depthWrite: false, side });
+  const FENCE = 2.6;
+  const TALL = 1.9;
+  const mesh = ribbon(cfg, at(FENCE, 0.1), at(FENCE, TALL), net);
+  group.add(mesh);
+  const rail = new THREE.MeshLambertMaterial({ color: 0x9a9ea3, side });
+  group.add(ribbon(cfg, at(FENCE, TALL - 0.05), at(FENCE, TALL), rail));
+  around(cfg, FENCE, 2.6).forEach((p, i) => {
+    // co kilkadziesiąt metrów furtka dla służb
+    const gate = i % 16 === 7;
+    const post = box(group, gate || i % 16 === 8 ? 0xc9a62c : 0x9a9ea3, [0.07, TALL + (gate ? 0.15 : 0.05), 0.07], p.x, TALL / 2, p.z);
+    post.rotation.y = p.turn;
+    if (!gate) return;
+    const along = { x: -p.out.z, z: p.out.x };
+    for (let k = 0; k <= 8; k++) box(group, 0xc9a62c, [0.035, TALL - 0.2, 0.035], p.x + along.x * (k - 4) * 0.28, TALL / 2, p.z + along.z * (k - 4) * 0.28);
+    for (const y of [0.15, 1, TALL - 0.08]) box(group, 0xc9a62c, [2.3, 0.05, 0.05], p.x, y, p.z).rotation.y = p.turn;
+  });
+  return { ground: [verge, path], net: mesh };
+}
+
+export function buildTrack(cfg: Config, profile: Profile, renderer: THREE.WebGLRenderer) {
   const group = new THREE.Group();
   const side = THREE.DoubleSide;
   const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, side });
 
   const surface = buildSurface(cfg, profile.level !== 'low');
   group.add(surface);
-  group.add(ribbon(cfg, { off: -0.25, h: 0.02 }, { off: 0, h: 0.02 }, lambert(0xf2f2f2)));
-  const ads = fenceTexture();
-  // wstęga ma u = 0..60 na okrążenie; ujemne powtórzenie, żeby od środka napisy czytały się w prawo
-  const around = Math.round((trackLength(cfg) + 60) / (FENCE_PANELS * 4.5));
-  ads.repeat.set(-around / 60, 0.5);
-  const fence = ribbon(cfg, { off: 'outer', h: 0 }, { off: 'outer', h: 1.2 }, new THREE.MeshLambertMaterial({ map: ads }));
-  // od tyłu poduszki są gładkie: inaczej zza bandy widać reklamy w lustrze
-  const behind = ribbon(cfg, { off: 'outer', h: 0 }, { off: 'outer', h: 1.2 }, new THREE.MeshLambertMaterial({ color: 0x33415c, side: THREE.BackSide }));
-  group.add(fence, behind);
-  group.add(ribbon(cfg, { off: 'outer', h: 1.2 }, { off: 'outer', h: 1.35 }, lambert(0xffffff)));
-  // betonowa opaska za bandą
-  const slabs = concreteTexture();
-  slabs.repeat.set(3, 1);
-  const apron = ribbon(cfg, { off: 'outer', h: -0.01 }, { off: 'outer', h: -0.01, out: 4.5 },
-    new THREE.MeshLambertMaterial({ map: slabs, color: 0xc4c4c4, side }));
-  group.add(apron);
-  // siatka i słupy za bandą na obu łukach
-  const wire = netTexture();
-  wire.repeat.set(6, 4);
-  const net = new THREE.MeshLambertMaterial({ map: wire, alphaTest: 0.25, transparent: true, depthWrite: false, side });
-  for (const [from, to] of [
-    [0.1, 0.4],
-    [0.6, 0.9],
-  ] as const) {
-    group.add(ribbon(cfg, { off: 'outer', h: 1.3, out: 1.4 }, { off: 'outer', h: 3.2, out: 1.4 }, net, from, to));
-    for (let i = 0; i <= 14; i++) {
-      const p = pointOnTrack(cfg, from + ((to - from) * i) / 14, 'outer');
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.3, 0.14), lambert(0x6d7178));
-      post.position.set(p.x + Math.sin(p.heading) * 1.45, 1.65, -(p.y - Math.cos(p.heading) * 1.45));
-      group.add(post);
-    }
-  }
+  const kerb = buildKerb(cfg, profile.level !== 'low');
+  group.add(kerb);
+  const fence = buildFence(cfg, profile.level !== 'low');
+  group.add(fence.group);
+  const lawn = grassTexture(6);
+  const strip = buildStrip(cfg, group, lawn);
 
-  const grass = grassTexture(6, false);
-  grass.repeat.set(1100 / 6, 1100 / 6);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), new THREE.MeshLambertMaterial({ map: grass }));
+  const meadow = lawn.clone();
+  meadow.repeat.set(1100 / 6, 1100 / 6);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100), grassMaterial(meadow, false));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.05;
   group.add(ground);
 
-  // murawa w środku toru z pasami po koszeniu; uv kształtu to metry
+  // murawa w środku toru; uv kształtu to metry
   const outline = Array.from({ length: SEGMENTS }, (_, i) => {
     const p = pointOnTrack(cfg, i / SEGMENTS, -0.2);
     return new THREE.Vector2(p.x, p.y);
   });
   const infield = new THREE.Mesh(
     new THREE.ShapeGeometry(new THREE.Shape(outline)),
-    new THREE.MeshLambertMaterial({ map: grassTexture(10, true) }),
+    grassMaterial(lawn, true),
   );
   infield.rotation.x = -Math.PI / 2;
   infield.position.y = -0.005;
@@ -93,20 +104,15 @@ export function buildTrack(cfg: Config, profile: Profile) {
   line(0, innerRadius(cfg) + width / 2, 0.2, width);
   for (let i = 0; i <= 4; i++) line(-1.3, innerRadius(cfg) + (i * width) / 4, 2.2, 0.07);
 
-  // słupki dają punkt odniesienia dla prędkości i pozycji
-  for (let i = 0; i < 24; i++) {
-    const p = pointOnTrack(cfg, i / 24, -3);
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.4, 0.2), lambert(0xf0c030));
-    post.position.set(p.x, 0.7, -p.y);
-    group.add(post);
-  }
+  // tablice reklamowe na murawie dają punkt odniesienia dla prędkości i pozycji
+  group.add(buildBoards(cfg));
 
-  bake(group); // słupki i linie pól startowych
+  bake(group); // słupki ogrodzenia i linie pól startowych
 
-  const scenery = createScenery(cfg, profile);
+  const scenery = createScenery(cfg, profile, renderer);
   const gate = createStartGate(cfg);
   group.add(scenery.group, gate.group);
-  shadows(group, [surface, ground, infield, apron, fence], scenery.distant);
+  shadows(group, [surface, kerb, ground, infield, ...strip.ground, ...fence.faces], [...scenery.distant, strip.net]); // cień siatki byłby pełny jak ściany
   return {
     group,
     update(state: State, dt: number, colors: string[]) {

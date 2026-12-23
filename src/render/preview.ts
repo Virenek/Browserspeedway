@@ -1,7 +1,7 @@
 /** Obracany podgląd zawodnika na motocyklu (ekran Profil): te same modele i malowanie co na torze. */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createBikeModel, type BikeModel } from './bikeModel';
+import { createSurroundings } from './light';
 import type { Look } from './livery';
 
 const START_YAW = -0.6; // trzy czwarte od przodu
@@ -11,8 +11,7 @@ export function createPreview(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.NeutralToneMapping;
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const env = createSurroundings(renderer);
 
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xd4dde8, 0x857262, 1.9));
@@ -46,6 +45,7 @@ export function createPreview(canvas: HTMLCanvasElement) {
     scene.remove(old.root);
     old.root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
+      if (o.geometry.userData.own) o.geometry.dispose();
       for (const material of [o.material].flat() as (THREE.Material & { map?: THREE.Texture })[]) {
         material.map?.dispose();
         (material.userData.atlas as THREE.Texture | undefined)?.dispose();
@@ -72,7 +72,7 @@ export function createPreview(canvas: HTMLCanvasElement) {
     if (spin) yaw += SPIN * dt;
     model.root.rotation.y = yaw;
     model.root.updateMatrixWorld(true);
-    model.pose(0);
+    model.pose();
     renderer.render(scene, camera);
   });
 
@@ -86,7 +86,6 @@ export function createPreview(canvas: HTMLCanvasElement) {
       cancelAnimationFrame(frame);
       if (model) release(model);
       env.dispose();
-      pmrem.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

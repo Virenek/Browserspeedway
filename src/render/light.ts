@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Profile } from './quality';
+import { shale } from './surface';
 
 /*
  * Późne popołudnie: niskie, ciepłe słońce, chłodne światło z nieba i odbite od toru.
@@ -26,7 +27,8 @@ function muteColors() {
   );
 }
 
-const SHADOW_HALF = 26; // m: cienie liczone są w kwadracie wokół zawodnika
+const SHADOW_HALF = 20; // m: cienie liczone są w kwadracie wokół zawodnika
+const SHADOW_AHEAD = 8; // m: przesuniętym w stronę, w którą patrzy kamera
 
 export function createLight(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
   muteColors();
@@ -45,10 +47,16 @@ export function createLight(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
   camera.far = 110;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
-  sun.shadow.radius = 2;
+  sun.shadow.radius = 1;
   scene.add(sun, sun.target);
 
-  const follow = (x: number, z: number) => {
+  const ahead = new THREE.Vector3();
+  const follow = (x: number, z: number, camera?: THREE.Camera) => {
+    if (camera) {
+      camera.getWorldDirection(ahead).setY(0).normalize().multiplyScalar(SHADOW_AHEAD);
+      x += ahead.x;
+      z += ahead.z;
+    }
     // skok co teksel, żeby krawędzie cieni nie pełzały przy ruchu kamery
     const step = (SHADOW_HALF * 2) / (sun.shadow.mapSize.x || 1024);
     sun.target.position.set(Math.round(x / step) * step, 0, Math.round(z / step) * step);
@@ -76,6 +84,42 @@ export function createLight(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
       }
     },
   };
+}
+
+/**
+ * Otoczenie do odbić na metalu i lakierze: niebo, ciemny pas drzew i trybun, a niżej szlaka.
+ * To ten pas robi z szarej rury chrom, bo odcina jasne niebo od ziemi.
+ */
+export function createSurroundings(renderer: THREE.WebGLRenderer) {
+  const g = new THREE.SphereGeometry(10, 72, 60);
+  const at = g.getAttribute('position');
+  const stops: [number, THREE.Color][] = [
+    [-90, shale(0.6, 0.35)], [-25, shale(0.5, 0.55)], [-3, shale(0.35, 0.7)], [-1, new THREE.Color(0.08, 0.075, 0.06)],
+    [9, new THREE.Color(0.07, 0.085, 0.065)], [12, new THREE.Color(0.95, 0.97, 1)], [35, new THREE.Color(0.62, 0.72, 0.86)], [90, new THREE.Color(0.34, 0.43, 0.56)],
+  ];
+  const color = new THREE.Color();
+  const glow = new THREE.Color(1, 0.9, 0.72);
+  const dir = new THREE.Vector3();
+  const colors: number[] = [];
+  for (let i = 0; i < at.count; i++) {
+    dir.fromBufferAttribute(at, i).normalize();
+    const deg = (Math.asin(dir.y) * 180) / Math.PI;
+    const k = Math.max(1, stops.findIndex(([limit]) => deg <= limit + 1e-3));
+    const [a, from] = stops[k - 1]!;
+    const [b, to] = stops[k]!;
+    color.copy(from).lerp(to, (deg - a) / (b - a));
+    color.add(glow.clone().multiplyScalar(5 * Math.max(0, dir.dot(SUN)) ** 40));
+    colors.push(color.r, color.g, color.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide });
+  const scene = new THREE.Scene().add(new THREE.Mesh(g, material));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const { texture } = pmrem.fromScene(scene, 0.01);
+  pmrem.dispose();
+  g.dispose();
+  material.dispose();
+  return texture;
 }
 
 /** Szum wartościowy 3D; na walcu daje chmury bez szwu dookoła nieba. */

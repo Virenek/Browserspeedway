@@ -4,7 +4,7 @@ import { innerRadius } from '../sim/track';
 import type { Venue } from '../sim/tracks';
 import { around, buildStands, type Tier } from './bowl';
 import type { createCrowd } from './crowd';
-import { box, mesh, pick } from './parts';
+import { box, floodlight, mesh } from './parts';
 import { ribbon } from './ribbon';
 import { brickTexture, concreteTexture } from './textures';
 
@@ -18,7 +18,7 @@ type Crowd = ReturnType<typeof createCrowd>;
 const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
 /** Mur z fakturą: cegła albo beton, pomalowany na `color`. */
 function wall(color: number, texture: THREE.Texture, repeatY = 1) {
-  texture.repeat.set(6, repeatY);
+  texture.repeat.set(2.4, repeatY * 0.45); // kafel ma ok. 3 m, więc plamy nie układają się we wzorek
   return new THREE.MeshLambertMaterial({ map: texture, color, side: THREE.DoubleSide });
 }
 const at = (out: number, h: number) => ({ off: 'outer' as const, h, out });
@@ -76,10 +76,7 @@ function masts(cfg: Config, group: THREE.Group, height: number, lattice: boolean
           }
         }
       } else mesh(mast, new THREE.CylinderGeometry(0.25, 0.55, height, 8), 0xd9dbe0, 0, height / 2, 0);
-      box(mast, 0x3a4150, [4.6, 2.8, 0.4], 0, height + 0.6, 0);
-      for (let i = 0; i < 4; i++) {
-        for (let j = 0; j < 2; j++) box(mast, 0xfff6cf, [0.8, 0.9, 0.15], -1.5 + i, height + j * 1.3, 0.25);
-      }
+      floodlight(mast, height + 1.2);
     }
   }
 }
@@ -171,27 +168,23 @@ function rybnik(cfg: Config, group: THREE.Group, crowd: Crowd) {
     span,
     skip: ({ x }) => x < -half(cfg),
     color: ({ x, z }) => (main(x, z) ? 0x3aa55c : 0xded5d3),
-    full: 0.25,
+    full: 0.92,
   });
   embankment(cfg, group, tier, ...span);
-  group.add(ribbon(cfg, at(4.8, 0), at(4.8, 1.3), wall(0x9a4440, concreteTexture(), 0.5), ...span));
+  group.add(ribbon(cfg, at(4.8, 0), at(4.8, 1.3), wall(0x86524b, concreteTexture(), 0.5), ...span));
   // czerwone barierki w połowie trybun
   group.add(ribbon(cfg, at(12, 4.3), at(12, 4.42), lambert(0xa8242c), ...span));
   for (const p of around(cfg, 12, 2.5)) {
     if (p.x < -half(cfg) || main(p.x, p.z)) continue;
     box(group, 0xa8242c, [0.1, 1, 0.1], p.x, 3.9, p.z);
   }
-  // jasny mur na koronie wału, a za nim las
+  // mur jest biały także w cieniu
+  const pale = wall(0xf4f1e2, concreteTexture(), 2);
+  pale.emissive.set(0x3a3932);
+  // jasny mur na koronie wału; las za nim sadzi landscape.ts
   const top = tier.h + (tier.rows - 1) * tier.rise;
-  group.add(ribbon(cfg, at(24, 0), at(24, top + 3.4), wall(0xe4e0c8, concreteTexture(), 2), ...span));
+  group.add(ribbon(cfg, at(24, 0), at(24, top + 3.4), pale, ...span));
   mainStand(cfg, group, width);
-  for (let i = 0; i < 260; i++) {
-    const x = (Math.random() - 0.5) * (L + 90);
-    const z = side(cfg, 29 + Math.random() * 22);
-    const size = 0.8 + Math.random() * 0.7;
-    const crown = mesh(group, new THREE.SphereGeometry(3.2, 6, 4), pick([0x2f5c2c, 0x3f7034, 0x24482a]), x, 7 * size, z);
-    crown.scale.set(size, size * 1.5, size);
-  }
   lastBend(cfg, group);
   masts(cfg, group, 34, false);
 }
@@ -201,7 +194,7 @@ function leszno(cfg: Config, group: THREE.Group, crowd: Crowd) {
   buildStands(cfg, group, crowd, {
     tiers: [tier],
     color: ({ x }) => (Math.floor((x + 200) / 11) % 4 ? 0x1f5fc0 : 0x2a78d8),
-    full: 0.32,
+    full: 0.86,
   });
   embankment(cfg, group, tier);
   group.add(ribbon(cfg, at(5.5, 0), at(5.5, 1.2), wall(0xd8d3c6, concreteTexture(), 0.5)));
@@ -228,13 +221,15 @@ function wroclaw(cfg: Config, group: THREE.Group, crowd: Crowd) {
   buildStands(cfg, group, crowd, {
     tiers: [tier],
     color: ({ x, z }) => (covered(x, z) ? 0x9aa0a8 : blocks[Math.floor((x + 200) / 9) % 3]!),
-    full: 0.3,
+    full: 0.88,
   });
   group.add(ribbon(cfg, at(4.8, 0), at(4.8, 1.5), wall(0xe0dbd0, concreteTexture(), 0.5)));
   // ceglany mur zewnętrzny z jasnym gzymsem
+  const brick = wall(0xd9a08c, brickTexture());
+  brick.map!.repeat.set(6, 3);
   const top = tier.h + (tier.rows - 1) * tier.rise;
   const last = tier.d + tier.rows * 1.5;
-  group.add(ribbon(cfg, at(last, 0), at(last, top + 0.6), wall(0xd9a08c, brickTexture(), 3)));
+  group.add(ribbon(cfg, at(last, 0), at(last, top + 0.6), brick));
   group.add(ribbon(cfg, at(last - 0.1, top + 0.6), at(last - 0.1, top + 1.1), lambert(0xe6e0d2)));
   // biały dach od strony startu, zachodzący na oba łuki
   roof(cfg, group, -0.22, 0.22, { front: 6, back: 21, h: 11, color: 0xeef0f2, edge: 0xc9ccd2 });

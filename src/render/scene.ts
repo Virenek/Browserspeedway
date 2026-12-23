@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Config } from '../sim/config';
 import { rad, wrapAngle } from '../sim/math';
 import { isOut } from '../sim/bike';
@@ -9,12 +8,14 @@ import type { Bike, State } from '../sim/types';
 import { RIDERS, type Look } from '../ui/riders';
 import { createBikeModel, type BikeModel } from './bikeModel';
 import { createDust } from './dust';
+import { createGroundShadows } from './groundShadow';
 import type { Point } from './ragdoll';
 import { createJolt, updateJolt, type Jolt } from './jolt';
 import { createLaunch, updateLaunch, type Launch } from './launch';
-import { createLight } from './light';
+import { createLight, createSurroundings } from './light';
 import { createRuts } from './ruts';
 import { createGovernor, degrade, loadChoice, profileFor, type Choice, type Profile } from './quality';
+import { createStance, placeBike, postureOf, updateStance, type Stance } from './stance';
 import { buildTrack } from './trackMesh';
 
 /** Kamera zza pleców. W split screenie połowa ekranu obcina boki, więc stoi dalej i patrzy szerzej. */
@@ -39,20 +40,23 @@ export function createView(cfg: Config) {
   const light = createLight(renderer, scene);
 
   // tylko dla motocykli: scene.environment rozjaśniłoby też tor i zawodników
-  const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  const env = createSurroundings(renderer);
 
-  let track = buildTrack(cfg, profile);
+  let track = buildTrack(cfg, profile, renderer);
   scene.add(track.group);
   let dust = createDust(profile.clods, profile.puffs);
   scene.add(dust.group);
   const ruts = createRuts();
   scene.add(ruts.mesh);
+  const ground = createGroundShadows(); // zamiast mapy cieni na niskiej jakości
+  scene.add(ground.mesh);
   // obsada biegu; raz zbudowany motocykl zostaje na kolejne biegi
   let cast = RIDERS;
   const built = new Map<string, BikeModel>();
   const models: BikeModel[] = [];
   const jolts: Jolt[] = [];
   const launches: Launch[] = [];
+  const stances: Stance[] = [];
 
   apply(profile);
 
@@ -134,13 +138,14 @@ export function createView(cfg: Config) {
       for (const v of views) v.snap = true;
       jolts.length = 0;
       launches.length = 0;
+      stances.length = 0;
       dust.clear();
       ruts.clear();
     },
     rebuildTrack() {
       scene.remove(track.group);
       track.dispose();
-      track = buildTrack(cfg, profile);
+      track = buildTrack(cfg, profile, renderer);
       scene.add(track.group);
     },
     /** `players`: 1 = cały ekran, 2 = lewa i prawa połowa. */
@@ -165,22 +170,29 @@ export function createView(cfg: Config) {
         // przy nowym kontakcie nie interpolujemy kierunku: szarpnięcie osi wygładza jolt.yaw
         const heading = fresh ? b.heading + jolt.yaw : p.heading + wrapAngle(b.heading - p.heading) * alpha + jolt.yaw;
         shade(model);
-        model.root.position.set(x, 0, -y);
+        model.contact.visible = !b.fallen;
+        const stance = (stances[i] ??= createStance(cast[i % cast.length]!.name));
+        updateStance(stance, b, dt);
+        const { x: bx, y: by } = placeBike(stance, x, y, heading, cfg);
+        model.root.position.set(bx, 0, -by);
         model.root.rotation.y = heading;
-        model.lean.rotation.x = b.fallen ? -rad(85) * Math.sign(b.turn || 1) : -b.lean;
-        model.lean.rotation.x += jolt.roll.x;
-        model.lean.position.y = b.fallen ? 0.22 : 0;
+        model.lean.rotation.x = jolt.roll.x - stance.lean.x;
+        model.lean.position.y = b.fallen ? 0.22 * Math.min(1, Math.abs(stance.lean.x) / rad(85)) : 0;
         const launch = (launches[i] ??= createLaunch());
         updateLaunch(launch, cur.phase, b, dt);
-        model.wheelie(launch.pitch);
-        model.front.rotation.y = b.fallen ? 0 : Math.max(-0.9, Math.min(0.9, b.slip - jolt.yaw + jolt.steer.x));
+        model.wheelie(launch.pitch + stance.pitch.x);
+        model.front.rotation.y = b.fallen ? 0 : Math.max(-0.9, Math.min(0.9, b.slip - jolt.yaw + jolt.steer.x + stance.shiver));
         const turned = b.fallen ? 0 : (Math.hypot(b.vx, b.vy) * dt) / model.wheelRadius;
         for (const w of model.wheels) w.rotation.z -= turned;
         // p to stan sprzed upadku, więc ma jeszcze prędkość, z jaką zawodnik wylatuje
         if (b.fallen) model.crash(dt, p.vx, -p.vy, fence);
-        else model.pose(b.lean, jolt.sway.x, jolt.roll.x, launch.crouch, launch.legs);
-        spray(b, x, y, heading, dt);
-        ruts.track(i, b.fallen ? null : x - Math.cos(heading) * 0.8, b.fallen ? 0 : -(y - Math.sin(heading) * 0.8), b.slip);
+        else
+          model.pose({
+            ...postureOf(stance),
+            sway: jolt.sway.x, roll: jolt.roll.x, crouch: launch.crouch, legs: launch.legs,
+          });
+        spray(b, bx, by, heading, dt);
+        ruts.track(i, b.fallen ? null : bx - Math.cos(heading) * 0.8, b.fallen ? 0 : -(by - Math.sin(heading) * 0.8), b.slip);
         // przy bandzie podnosi się kurz, także przy samym dotknięciu
         if (b.scrape > 0 && !b.fallen) dust.cloud(x, -y, 0, 0, 1.2, dt);
         if (watching && i === leader) spectate(views[0]!, b, x, y, dt);
@@ -189,6 +201,7 @@ export function createView(cfg: Config) {
       track.update(cur, dt, cur.bikes.map((_, i) => cast[i % cast.length]!.color));
       dust.update(dt);
       ruts.flush();
+      if (!profile.shadows) ground.update(renderer, models, watching ? [leader ?? 0] : players > 1 ? [0, 1] : [0]);
       const width = innerWidth / players;
       renderer.setScissorTest(players > 1);
       views.slice(0, players).forEach(({ camera }, i) => {
@@ -203,7 +216,7 @@ export function createView(cfg: Config) {
         }
         // cienie liczone są wokół zawodnika, którego pokazuje ta połowa ekranu
         const own = models[watching ? (leader ?? i) : i]!.root.position;
-        light.follow(own.x, own.z);
+        light.follow(own.x, own.z, camera);
         renderer.render(scene, camera);
       });
     },
@@ -221,18 +234,15 @@ export function createView(cfg: Config) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, profile.pixelRatio));
     renderer.setSize(innerWidth, innerHeight);
     light.apply(profile);
+    ground.mesh.visible = !profile.shadows;
   }
 
-  /**
-   * Motocykl z zawodnikiem rzuca cień. Modele doczytują się później, więc sprawdzamy co klatkę,
-   * a plama pod kołami zostaje słabsza: udaje styk z ziemią albo cały cień, gdy prawdziwych brak.
-   */
+  /** Motocykl z zawodnikiem rzuca cień. Modele doczytują się później, więc sprawdzamy co klatkę. */
   function shade(model: BikeModel) {
-    const real = profile.shadows > 0;
-    const blob = model.root.children.find((o) => o instanceof THREE.Mesh) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-    blob.material.opacity = real ? 0.14 : 0.3;
-    if (!model.wheels.length || model.lean.userData.shaded) return;
-    model.lean.userData.shaded = true;
+    // motocykl i zawodnik to osobne pliki, w dowolnej kolejności
+    const loaded = (model.wheels.length ? 1 : 0) + (model.hips() ? 2 : 0);
+    if (loaded === (model.lean.userData.shaded ?? 0)) return;
+    model.lean.userData.shaded = loaded;
     model.lean.traverse((o) => {
       if (o instanceof THREE.Mesh) o.castShadow = true;
     });
