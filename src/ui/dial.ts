@@ -60,21 +60,21 @@ function labels(scale: Scale, { x, y }: Dial, r: number, step: number) {
   return `<g class="labels">${text}</g>`;
 }
 
-const KMH: Dial = { x: 100, y: 100, r: 84, tick: 13 };
-const RPM: Dial = { x: 100, y: 154, r: 34, tick: 9 };
+const KMH: Dial = { x: 100, y: 100, r: 88, tick: 12 };
+const RPM: Dial = { x: 100, y: 158, r: 30, tick: 8 };
 const red = arc(RPM.x, RPM.y, RPM.r - RPM.tick / 2, angle(REVS, RED_FROM), REVS.to);
 
 // tarcza jest nieruchoma i leży na osobnej warstwie, więc co klatkę rysują się tylko wskazówki i liczba
-const FACE = `<svg viewBox="0 0 200 200"><circle class="face" cx="100" cy="100" r="95"/>
-<g class="kmh">${ticks(SPEED, KMH, 10, 20)}${labels(SPEED, KMH, 58, 20)}</g>
+const FACE = `<svg viewBox="0 0 200 200"><circle class="face" cx="100" cy="100" r="100"/>
+<g class="kmh">${ticks(SPEED, KMH, 10, 20)}${labels(SPEED, KMH, 60, 20)}</g>
 <g class="revs"><path class="red" d="${red}"/>${ticks(REVS, RPM, 2, 2)}</g></svg>`;
 
-const hand = (name: string, { x, y }: Dial, length: number, w: number, hub: number) =>
-  `<path class="hand ${name}" d="M${x - w} ${y}L${x - w * 0.4} ${y - length}H${x + w * 0.4}L${x + w} ${y}Z"/><circle class="hub" cx="${x}" cy="${y}" r="${hub}"/>`;
+/** Wskazówka od promienia `from` do `to`; przy prędkości zaczyna się za liczbą, więc jej nie zasłania. */
+const hand = (name: string, { x, y }: Dial, from: number, to: number, w: number) =>
+  `<path class="hand ${name}" d="M${x - w} ${y - from}L${x - w * 0.3} ${y - to}H${x + w * 0.3}L${x + w} ${y - from}Z"/>`;
 
-// liczba leży nad wskazówkami, żeby żadna jej nie zasłaniała
-const HANDS = `<svg viewBox="0 0 200 200">${hand('rpm', RPM, 28, 2.4, 5)}${hand('kph', KMH, 74, 3.6, 8)}
-<rect class="plate" x="68" y="56" width="64" height="28"/><text class="now" x="100" y="70"></text></svg>`;
+const HANDS = `<svg viewBox="0 0 200 200">${hand('rpm', RPM, 0, 25, 2)}<circle class="hub" cx="${RPM.x}" cy="${RPM.y}" r="4"/>${hand('kph', KMH, 40, 75, 3.5)}
+<text class="now" x="100" y="97"></text><text class="unit" x="100" y="120">km/h</text></svg>`;
 
 export function createDial(root: HTMLElement) {
   root.innerHTML = FACE + HANDS;
