@@ -10,7 +10,8 @@ npm run build
 ## Publikacja
 Gra jest pod https://speedwaygame.pl (i `www`). Po pushu na `main` buduje ją Cloudflare Pages
 (projekt `browserspeedway`: `npm run build`, katalog `dist`, adres zapasowy `browserspeedway.pages.dev`).
-GitHub Pages (`.github/workflows/pages.yml`) działa równolegle.
+Testy na `main` i w PR uruchamia `.github/workflows/testy.yml`; Cloudflare na nie nie czeka.
+Stary adres na GitHub Pages tylko przenosi na nowy (`.github/stary-adres/`, `.github/workflows/pages.yml`).
 Nowy adres gry trzeba dodać w Supabase (Authentication → URL Configuration), inaczej logowanie na niego nie wróci.
 
 ## Menu
