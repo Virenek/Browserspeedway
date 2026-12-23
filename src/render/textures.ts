@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 
 /*
- * Malowane na płótnie materiały stadionu: banda z reklamami, beton, cegła, blacha, siatka.
- * Nazwy firm na reklamach są zmyślone. Wygląd, nie symulacja: tu wolno używać Math.random.
+ * Malowane na płótnie materiały stadionu: beton, cegła, siatka. Banda jest w fence.ts. Wygląd, nie symulacja: tu wolno używać Math.random.
  */
 
 function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
@@ -26,72 +25,17 @@ function speckle(ctx: CanvasRenderingContext2D, count: number, colors: string[],
   }
 }
 
-const ADS: [text: string, background: string, ink: string][] = [
-  ['ŻUŻEL', '#f4f4f2', '#c3272b'],
-  ['SJENIT-BUD', '#14448f', '#ffffff'],
-  ['METANOL+', '#f2c200', '#17171a'],
-  ['speedwaygame.pl', '#f4f4f2', '#14448f'],
-  ['ŁUK OPONY', '#17171a', '#f2c200'],
-  ['BANDA ENERGIA', '#c3272b', '#ffffff'],
-  ['PIEKARNIA WIRAŻ', '#f4f4f2', '#1f7a3f'],
-  ['TAŚMA TRANS', '#1f7a3f', '#ffffff'],
-];
-export const FENCE_PANELS = ADS.length;
-
-/** Dmuchana banda: segmenty z reklamami, szwy, wybrzuszenia i błoto ze szprycy u dołu. */
-export function fenceTexture() {
-  const w = 256;
-  const h = 128;
-  return paint(w * ADS.length, h, (ctx) => {
-    ADS.forEach(([text, background, ink], i) => {
-      const x = i * w;
-      ctx.fillStyle = background;
-      ctx.fillRect(x, 0, w, h);
-      ctx.fillStyle = ink;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      let size = 46;
-      do ctx.font = `italic 900 ${size--}px system-ui, sans-serif`;
-      while (ctx.measureText(text).width > w - 28);
-      ctx.fillText(text, x + w / 2, h * 0.5);
-      // poduszka jest wypukła: rozjaśniona góra, cień pod spodem i przy szwach
-      const bulge = ctx.createLinearGradient(0, 0, 0, h);
-      bulge.addColorStop(0, 'rgba(0,0,0,0.25)');
-      bulge.addColorStop(0.25, 'rgba(255,255,255,0.16)');
-      bulge.addColorStop(0.6, 'rgba(0,0,0,0)');
-      bulge.addColorStop(1, 'rgba(0,0,0,0.3)');
-      ctx.fillStyle = bulge;
-      ctx.fillRect(x, 0, w, h);
-      for (const edge of [x, x + w - 14]) {
-        const seam = ctx.createLinearGradient(edge, 0, edge + 14, 0);
-        const inner = edge === x ? 0 : 1;
-        seam.addColorStop(inner, 'rgba(0,0,0,0.45)');
-        seam.addColorStop(1 - inner, 'rgba(0,0,0,0)');
-        ctx.fillStyle = seam;
-        ctx.fillRect(edge, 0, 14, h);
-      }
-    });
-    // szpryca: im niżej, tym gęściej
-    for (let i = 0; i < 9000; i++) {
-      const low = Math.random() ** 2.6;
-      ctx.fillStyle = `rgba(${110 + Math.random() * 40},${62 + Math.random() * 20},40,${0.25 + Math.random() * 0.45})`;
-      const r = 1 + Math.random() * 2.5;
-      ctx.fillRect(Math.random() * w * ADS.length, h * (1 - low * 0.85) - r, r, r);
-    }
-  });
-}
-
 /** Beton w płytach z zaciekami. */
 export function concreteTexture() {
   return paint(256, 256, (ctx) => {
     ctx.fillStyle = '#c9c8c3';
     ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 46; i++) {
       const x = Math.random() * 256;
       const y = Math.random() * 256;
-      const r = 8 + Math.random() * 34;
+      const r = 20 + Math.random() * 60;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, Math.random() < 0.5 ? 'rgba(70,66,58,0.16)' : 'rgba(255,255,250,0.14)');
+      g.addColorStop(0, Math.random() < 0.5 ? 'rgba(70,66,58,0.09)' : 'rgba(255,255,250,0.1)');
       g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -123,21 +67,13 @@ export function brickTexture() {
   });
 }
 
-/** Siatka ochronna: cienkie, plecione oczka. */
+/** Panel ogrodzenia ze zgrzewanych drutów: gęste pionowe, rzadkie poziome. */
 export function netTexture() {
-  const t = paint(128, 128, (ctx) => {
-    ctx.strokeStyle = '#aeb3ba';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (let k = -128; k <= 256; k += 32) {
-      ctx.moveTo(k, 0);
-      ctx.lineTo(k + 128, 128);
-      ctx.moveTo(k, 0);
-      ctx.lineTo(k - 128, 128);
-    }
-    ctx.stroke();
+  return paint(256, 256, (ctx) => {
+    ctx.fillStyle = 'rgba(150,155,160,0.9)';
+    for (let x = 4; x < 256; x += 16) ctx.fillRect(x, 0, 2, 256);
+    for (let y = 8; y < 256; y += 30) ctx.fillRect(0, y, 256, 3);
   });
-  return t;
 }
 
 /**
@@ -176,8 +112,8 @@ export function weathered<M extends THREE.Material>(material: M): M {
         '#include <color_fragment>',
         `#include <color_fragment>
         diffuseColor.rgb *= 0.84 + 0.2 * grime(vSpot * 0.9) + 0.12 * grime(vSpot * 7.0);
-        // rdzawy pył z toru osiada nisko
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.9, 0.66, 0.5),
+        // pył z toru osiada nisko
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.93, 0.8, 0.67),
           (1.0 - smoothstep(0.0, 0.9, vSpot.y)) * grime(vSpot * 2.3) * 0.7);`,
       );
   };

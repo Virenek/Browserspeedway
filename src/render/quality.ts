@@ -11,22 +11,24 @@ export interface Profile {
   level: Level;
   /** górna granica gęstości pikseli */
   pixelRatio: number;
-  /** bok mapy cieni; 0 = bez prawdziwych cieni, zostaje plama pod motocyklem */
+  /** bok mapy cieni; 0 = bez mapy cieni, motocykle rzucają uproszczony cień z groundShadow.ts */
   shadows: number;
   /** ile grudek i kłębów pyłu może wisieć naraz */
   clods: number;
   puffs: number;
   /** lżejszy model kibica */
   lightCrowd: boolean;
+  /** ile pierwszych rzędów trybun to modele kibiców; dalsze to obrazki */
+  fanRows: number;
   /** ułamek publiczności */
   crowd: number;
   trees: number;
 }
 
 export const PROFILES: Record<Level, Profile> = {
-  low: { level: 'low', pixelRatio: 1, shadows: 0, clods: 350, puffs: 90, lightCrowd: true, crowd: 0.6, trees: 300 },
-  medium: { level: 'medium', pixelRatio: 1.25, shadows: 1024, clods: 800, puffs: 220, lightCrowd: true, crowd: 1, trees: 600 },
-  high: { level: 'high', pixelRatio: 2, shadows: 2048, clods: 1600, puffs: 420, lightCrowd: false, crowd: 1, trees: 900 },
+  low: { level: 'low', pixelRatio: 1, shadows: 0, clods: 350, puffs: 90, lightCrowd: true, fanRows: 1, crowd: 0.85, trees: 420 },
+  medium: { level: 'medium', pixelRatio: 1.25, shadows: 1024, clods: 800, puffs: 220, lightCrowd: true, fanRows: 2, crowd: 1, trees: 750 },
+  high: { level: 'high', pixelRatio: 2, shadows: 2048, clods: 1600, puffs: 420, lightCrowd: false, fanRows: 2, crowd: 1, trees: 1000 },
 };
 
 export interface Device {

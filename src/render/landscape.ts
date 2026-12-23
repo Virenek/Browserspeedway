@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Config } from '../sim/config';
+import { pointOnTrack } from '../sim/track';
 import { createSky } from './light';
 import { pick } from './parts';
+import { plant, Tree, type Planted } from './trees';
 
 /* Tło za stadionem: niebo, lasy na wzgórzach, drzewa i domy. Wygląd, więc może używać Math.random. */
 
@@ -16,109 +19,52 @@ function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext
   return t;
 }
 
-/** Kępka listków: ciemniejsze w głębi i od spodu, jasne od strony słońca. */
-function leaves(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, count: number, light: number) {
+const FOREST: Tree[] = [Tree.Oak, Tree.Oak, Tree.Lime, Tree.Elm, Tree.Elm, Tree.Maple, Tree.Birch, Tree.Spruce, Tree.Pine];
+
+/** Drzewo gdzieś w pasie za bandą; `d` to metry od bandy, `s` miejsce na okrążeniu. */
+function growing(cfg: Config, s: number, d: number, y: number, kind: Tree, size: number): Planted {
+  const p = pointOnTrack(cfg, s, 'outer');
+  return { x: p.x + Math.sin(p.heading) * d, y, z: -(p.y - Math.cos(p.heading) * d), kind, size, tint: 0.82 + Math.random() * 0.36 };
+}
+
+/**
+ * Pas drzew wokół stadionu: gęste zagajniki z prześwitami na domy i wzgórza. Gatunki trzymają się kęp,
+ * a na skraju rosną krzaki, więc spod koron nie widać gołej ziemi.
+ */
+function belt(cfg: Config, count: number) {
+  const trees: Planted[] = [];
+  const phase = [Math.random() * 6, Math.random() * 6, Math.random() * 6];
+  let guard = count * 6;
+  while (trees.length < count && guard-- > 0) {
+    const s = Math.random();
+    const a = s * Math.PI * 2;
+    const dense = 0.62 + 0.4 * Math.sin(a * 4 + phase[0]!) + 0.3 * Math.sin(a * 9 + phase[1]!);
+    if (Math.random() > dense) continue;
+    const deep = Math.random();
+    if (deep < 0.16) {
+      trees.push(growing(cfg, s, 40 + Math.random() * 5, -0.2, Tree.Bush, 0.6 + Math.random() * 0.5));
+      continue;
+    }
+    // obok siebie rosną podobne drzewa
+    const zone = Math.floor((Math.sin(a * 6 + phase[2]!) * 0.5 + 0.5) * 5);
+    const kind = Math.random() < 0.6 ? FOREST[(zone * 2) % FOREST.length]! : pick(FOREST);
+    trees.push(growing(cfg, s, 43 + deep * deep * 75, -0.2, kind, 0.72 + Math.random() * 0.45));
+  }
+  return trees;
+}
+
+/** Las na zboczu za prostą startową (Rybnik): rzędy coraz wyżej, więc korony tworzą ścianę. */
+function slope(cfg: Config, count: number) {
+  const trees: Planted[] = [];
   for (let i = 0; i < count; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const d = Math.sqrt(Math.random()) * radius;
-    const shade = light + (-Math.sin(a) * d) / radius * 26 + (Math.random() - 0.5) * 30;
-    ctx.fillStyle = `rgb(${shade * 0.8},${shade * 1.12},${shade * 0.55})`;
-    ctx.beginPath();
-    ctx.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d, 2 + Math.random() * 2.6, 1.4 + Math.random() * 1.8, a, 0, Math.PI * 2);
-    ctx.fill();
+    const row = i / count;
+    const d = 28 + row * 44 + Math.random() * 3;
+    const s = -0.2 + Math.random() * 0.4;
+    const end = 1 - Math.min(1, Math.max(0, Math.abs(s) - 0.13) / 0.07); // na skrajach las się obniża
+    const kind = Math.random() < 0.78 ? pick([Tree.Oak, Tree.Elm, Tree.Elm, Tree.Lime, Tree.Oak]) : pick([Tree.Birch, Tree.Pine, Tree.Maple]);
+    trees.push(growing(cfg, s, d, (d - 28) * 0.3 * end - 0.3, kind, 0.85 + Math.random() * 0.4));
   }
-}
-
-function oakTexture() {
-  return paint(256, 320, (ctx) => {
-    ctx.strokeStyle = '#4a3526';
-    ctx.lineCap = 'round';
-    const branch = (x: number, y: number, tx: number, ty: number, w: number) => {
-      ctx.lineWidth = w;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(tx, ty);
-      ctx.stroke();
-    };
-    branch(128, 320, 128, 190, 17);
-    for (const [tx, ty] of [[70, 140], [190, 135], [128, 80], [95, 170], [170, 180]]) branch(128, 215, tx!, ty!, 6);
-    // korona z wielu nierównych kęp, najpierw te w głębi
-    for (let i = 0; i < 34; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.sqrt(Math.random());
-      leaves(ctx, 128 + Math.cos(a) * d * 90, 130 + Math.sin(a) * d * 92, 24 + Math.random() * 16, 150, 58 + i * 1.5);
-    }
-  });
-}
-
-function pineTexture() {
-  return paint(192, 384, (ctx) => {
-    ctx.fillStyle = '#453022';
-    ctx.fillRect(90, 250, 12, 134);
-    // piętra gałęzi coraz węższe ku górze
-    for (let tier = 0; tier < 17; tier++) {
-      const y = 300 - tier * 17;
-      const half = 82 - tier * 4.4;
-      for (let i = 0; i < 150 - tier * 5; i++) {
-        const side = Math.random() * 2 - 1;
-        const x = 96 + side * half;
-        const drop = Math.abs(side) * 20 + Math.random() * 12;
-        const shade = 46 + tier * 1.8 + Math.random() * 30;
-        ctx.strokeStyle = `rgb(${shade * 0.6},${shade * 1.05},${shade * 0.72})`;
-        ctx.lineWidth = 2 + Math.random() * 2;
-        ctx.beginPath();
-        ctx.moveTo(x, y + drop - 8);
-        ctx.lineTo(x + side * 7, y + drop + 4);
-        ctx.stroke();
-      }
-    }
-  });
-}
-
-/** Dwie skrzyżowane płaszczyzny z namalowanym drzewem; kilka trójkątów zamiast bryły. */
-function card(width: number, height: number) {
-  const planes = [0, Math.PI / 2].map((turn) => {
-    const g = new THREE.PlaneGeometry(width, height);
-    g.translate(0, height / 2, 0);
-    g.rotateY(turn);
-    // normalne w górę: obie strony oświetlone tak samo, bez czarnych pleców
-    const normal = g.getAttribute('normal');
-    for (let i = 0; i < normal.count; i++) normal.setXYZ(i, 0, 1, 0);
-    return g;
-  });
-  return mergeGeometries(planes);
-}
-
-function trees(group: THREE.Group, count: number) {
-  const material = (map: THREE.Texture) => new THREE.MeshLambertMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide });
-  const kinds = [
-    { mesh: new THREE.InstancedMesh(card(6.6, 8.2), material(oakTexture()), count), used: 0, tints: [0xffffff, 0xe4f0c8, 0xc8d8b8, 0xf2e8b0] },
-    { mesh: new THREE.InstancedMesh(card(5, 10.5), material(pineTexture()), count), used: 0, tints: [0xffffff, 0xd8e8dc, 0xc0ccc0] },
-  ];
-  const at = new THREE.Matrix4();
-  const color = new THREE.Color();
-  const q = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  // drzewa rosną kępami wokół wydłużonego stadionu
-  let centre = { x: 0, z: 0 };
-  for (let n = 0; n < count; n++) {
-    if (n % 9 === 0) {
-      const a = Math.random() * Math.PI * 2;
-      const far = 1 + Math.random() * Math.random() * 1.2;
-      centre = { x: Math.cos(a) * 138 * far, z: Math.sin(a) * 104 * far };
-    }
-    const x = centre.x + (Math.random() - 0.5) * 22;
-    const z = centre.z + (Math.random() - 0.5) * 22;
-    const size = 0.7 + Math.random() * 0.7;
-    const kind = kinds[Math.random() < 0.55 ? 0 : 1]!;
-    at.compose(new THREE.Vector3(x, -0.1, z), q.setFromAxisAngle(up, Math.random() * Math.PI), new THREE.Vector3(size, size * (0.85 + Math.random() * 0.35), size));
-    kind.mesh.setMatrixAt(kind.used, at);
-    kind.mesh.setColorAt(kind.used++, color.set(pick(kind.tints)));
-  }
-  for (const { mesh, used } of kinds) {
-    mesh.count = used;
-    group.add(mesh);
-  }
+  return trees;
 }
 
 /** Zalesione pasma na horyzoncie: poszarpana linia koron zamiast gładkich kopuł. */
@@ -154,23 +100,31 @@ function ridge(radius: number, height: number, colour: number) {
   return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
 }
 
-/** Elewacja: tynk, rzędy okien z ramami i drzwi. Jedna tekstura na wszystkie domy. */
+/** Elewacja: tynk z zaciekami, okna w ramach, cokół. Jedna tekstura na wszystkie domy. */
 function facadeTexture() {
   return paint(256, 128, (ctx) => {
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#f2f0ea';
     ctx.fillRect(0, 0, 256, 128);
-    for (let y = 18; y < 100; y += 42) {
-      for (let x = 14; x < 240; x += 40) {
-        ctx.fillStyle = '#e8e4da';
-        ctx.fillRect(x - 3, y - 3, 24, 30);
-        ctx.fillStyle = Math.random() < 0.2 ? '#7d8fa3' : '#33414f';
-        ctx.fillRect(x, y, 18, 24);
-        ctx.fillStyle = '#e8e4da';
-        ctx.fillRect(x + 8, y, 2, 24);
+    for (let i = 0; i < 60; i++) {
+      ctx.fillStyle = `rgba(60,54,46,${Math.random() * 0.07})`;
+      ctx.fillRect(Math.random() * 256, Math.random() * 40, 2 + Math.random() * 10, 30 + Math.random() * 90);
+    }
+    for (let y = 22; y < 100; y += 46) {
+      for (let x = 12; x < 240; x += 36 + Math.random() * 22) {
+        if (Math.random() < 0.15) continue;
+        const w = 13 + Math.random() * 5;
+        ctx.fillStyle = '#d8d4c9';
+        ctx.fillRect(x - 2, y - 2, w + 4, 25);
+        ctx.fillStyle = pick(['#39444d', '#2c353d', '#4c5a66', '#5f6d78']);
+        ctx.fillRect(x, y, w, 21);
+        ctx.fillStyle = '#cfcbc0';
+        ctx.fillRect(x + w / 2 - 0.7, y, 1.4, 21);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(x - 3, y + 23, w + 6, 2);
       }
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.fillRect(0, 120, 256, 8);
+    ctx.fillStyle = 'rgba(70,64,56,0.5)';
+    ctx.fillRect(0, 118, 256, 10);
   });
 }
 
@@ -185,18 +139,18 @@ function roofGeometry(w: number, h: number, d: number) {
 
 function houses(group: THREE.Group) {
   const facade = facadeTexture();
-  const walls = [0xe0d8c6, 0xd2bc9c, 0xc4ccd4, 0xd8a582].map((color) => ({ material: new THREE.MeshLambertMaterial({ map: facade, color }), parts: [] as THREE.BufferGeometry[] }));
-  const roofs = [0x8c3b2a, 0x5a4a45, 0x6b6f78].map((color) => ({ material: new THREE.MeshLambertMaterial({ color }), parts: [] as THREE.BufferGeometry[] }));
+  const walls = [0xd6cfbf, 0xc2b094, 0xb9bdbf, 0xb99a80].map((color) => ({ material: new THREE.MeshLambertMaterial({ map: facade, color }), parts: [] as THREE.BufferGeometry[] }));
+  const roofs = [0x74402f, 0x4a4240, 0x5a5d61].map((color) => ({ material: new THREE.MeshLambertMaterial({ color }), parts: [] as THREE.BufferGeometry[] }));
   const at = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < 46; i++) {
-    const a = (i / 46) * Math.PI * 2 + Math.random() * 0.12;
+  for (let i = 0; i < 34; i++) {
+    const a = (i / 34) * Math.PI * 2 + Math.random() * 0.12;
     const w = 7 + Math.random() * 8;
     const d = 6 + Math.random() * 3;
     const h = 3.2 + Math.random() * (i % 11 === 0 ? 9 : 3);
     at.compose(
-      new THREE.Vector3(Math.cos(a) * (168 + Math.random() * 70), 0, Math.sin(a) * (125 + Math.random() * 60)),
+      new THREE.Vector3(Math.cos(a) * (190 + Math.random() * 80), 0, Math.sin(a) * (150 + Math.random() * 70)),
       q.setFromAxisAngle(up, Math.random() * Math.PI),
       new THREE.Vector3(1, 1, 1),
     );
@@ -217,10 +171,12 @@ function houses(group: THREE.Group) {
   }
 }
 
-export function buildLandscape(treeCount: number): THREE.Group {
+export function buildLandscape(cfg: Config, treeCount: number): THREE.Group {
   const group = new THREE.Group();
   group.add(createSky());
-  trees(group, treeCount);
+  const trees = belt(cfg, treeCount);
+  if (cfg.track.venue === 'rybnik') trees.push(...slope(cfg, Math.round(treeCount * 0.5)));
+  group.add(plant(trees));
   houses(group);
   group.add(ridge(330, 30, 0x47603f), ridge(440, 58, 0x6d8792));
   return group;

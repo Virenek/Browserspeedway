@@ -18,6 +18,7 @@ globalThis.document = { createElement: () => ({ getContext: () => ignore }) };
 
 const server = await createServer({ root, server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' });
 const { createBikeModel } = await server.ssrLoadModule('/src/render/bikeModel.ts');
+const { createStance, postureOf, updateStance } = await server.ssrLoadModule('/src/render/stance.ts');
 const { RIDERS } = await server.ssrLoadModule('/src/ui/riders.ts');
 const model = createBikeModel(RIDERS[0]);
 let mesh;
@@ -28,10 +29,14 @@ for (let i = 0; i < 100 && !(mesh && model.wheels.length); i++) {
 if (!mesh || !model.wheels.length) throw new Error('modele się nie wczytały');
 
 const poses = {};
-for (const [name, turn] of [['prosto', 0], ['skret', 0.55]]) {
-  model.lean.rotation.x = -turn;
-  model.front.rotation.y = turn * 0.7;
-  model.pose(turn);
+// jazda na wprost i środek łuku w typowym uślizgu, aż sylwetka się ustali
+for (const [name, slip] of [['prosto', 0], ['skret', -0.6]]) {
+  const stance = createStance();
+  const bike = { lean: slip ? 1 : 0, slip, turn: slip ? 0.6 : 0, throttle: 1, overSlip: 0, fallen: false, vx: 25, vy: 0 };
+  for (let i = 0; i < 300; i++) updateStance(stance, bike, 1 / 60);
+  model.lean.rotation.x = -stance.lean.x;
+  model.front.rotation.y = slip;
+  model.pose(postureOf(stance));
   model.root.updateMatrixWorld(true);
   // macierze skóry: z pozy spoczynkowej do ułożonej, w układzie siatki (macierz 4×4 kolumnami)
   const bones = {};

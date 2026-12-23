@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "sounds": "node scripts/prepare-audio.mjs",
     "models:bike": "blender -b --factory-startup --python scripts/bike.py",
+    "models:trees": "blender -b --factory-startup --python scripts/trees.py",
     "models:rider": "node scripts/prepare-rider.mjs",
     "models:poses": "node scripts/rider-poses.mjs",
     "models:kit": "blender -b --python scripts/rider.py",

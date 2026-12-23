@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shale } from './surface';
 
 /*
  * Szpryca spod tylnego koła: gęsty pióropusz drobnej nawierzchni przy kole, ciężkie grudki
@@ -90,7 +91,7 @@ const fragmentShader = /* glsl */ `
   }`;
 
 interface Kind {
-  color: number;
+  color: THREE.Color;
   map: THREE.Texture;
   gravity: number;
   /** ułamek prędkości tracony na sekundę */
@@ -116,7 +117,7 @@ function createPool(count: number, kind: Kind) {
   const age = new Float32Array(count);
   const life = new Float32Array(count);
   const material = new THREE.ShaderMaterial({
-    uniforms: { map: { value: kind.map }, color: { value: new THREE.Color(kind.color) }, height: { value: 900 } },
+    uniforms: { map: { value: kind.map }, color: { value: kind.color }, height: { value: 900 } },
     vertexShader,
     fragmentShader,
     transparent: true,
@@ -191,11 +192,14 @@ const spread = (width: number) => (Math.random() - 0.5) * width;
 /** losowe zaokrąglenie: średnio tyle sztuk, ile wynosi `amount` */
 const whole = (amount: number) => Math.floor(amount + Math.random());
 
+/** Cząstki nie łapią światła sceny, więc dostają kolor nawierzchni już oświetlonej: słońce i niebo. */
+const lit = (moisture: number, light: number) => shale(moisture, light).multiply(new THREE.Color(0.805, 0.76, 0.725));
+
 export function createDust(clodCount: number, puffCount: number) {
   const group = new THREE.Group();
-  const clods = createPool(clodCount, { color: 0xa8623c, map: clodSprite(), gravity: 9.81, drag: 0.9, grow: 0, opacity: 1.4 });
-  const grit = createPool(clodCount, { color: 0x9a5535, map: gritSprite(), gravity: 7, drag: 1.4, grow: 0.7, opacity: 1 });
-  const puffs = createPool(puffCount, { color: 0xbd8a68, map: puffSprite(), gravity: -0.12, drag: 1.7, grow: 1.5, opacity: 0.5 });
+  const clods = createPool(clodCount, { color: lit(0.8, 0.95), map: clodSprite(), gravity: 9.81, drag: 0.9, grow: 0, opacity: 1.4 });
+  const grit = createPool(clodCount, { color: lit(0.55, 1), map: gritSprite(), gravity: 7, drag: 1.4, grow: 0.7, opacity: 1 });
+  const puffs = createPool(puffCount, { color: lit(0.3, 1), map: puffSprite(), gravity: -0.12, drag: 1.7, grow: 1.5, opacity: 0.5 });
   // wszystkie pule leżą w zerze układu, więc kolejność trzeba podać: pył, na nim pióropusz i grudki
   puffs.points.renderOrder = 1;
   grit.points.renderOrder = 2;
@@ -217,7 +221,7 @@ export function createDust(clodCount: number, puffCount: number) {
         clods.spawn(
           x + spread(0.25), 0.1 + Math.random() * 0.15, z + spread(0.25),
           mx * 0.78 + dx * speed + spread(3), up, mz * 0.78 + dz * speed + spread(3),
-          0.035 + Math.random() * Math.random() * 0.085, 0.5 + Math.random() * 0.7,
+          0.025 + Math.random() * Math.random() * 0.065, 0.5 + Math.random() * 0.7,
         );
       }
       // pióropusz trzyma się koła: bierze prawie całą prędkość motocykla i szybko gaśnie
@@ -229,7 +233,7 @@ export function createDust(clodCount: number, puffCount: number) {
         grit.spawn(
           x - mx * late + spread(0.2), 0.08 + Math.random() * 0.2, z - mz * late + spread(0.2),
           mx * 0.86 + dx * speed + spread(2.4), up, mz * 0.86 + dz * speed + spread(2.4),
-          0.13 + Math.random() * 0.2, 0.2 + Math.random() * 0.26,
+          0.12 + Math.random() * 0.16, 0.2 + Math.random() * 0.26,
         );
       }
       this.cloud(x + dx * 0.5, z + dz * 0.5, mx * 0.55 + dx * 2.5, mz * 0.55 + dz * 2.5, strength, dt);
