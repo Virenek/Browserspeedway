@@ -276,6 +276,7 @@ function wearTexture(cfg: Config, w: number, h: number) {
   ctx.globalAlpha = 1;
 
   const t = new THREE.CanvasTexture(c);
+  t.flipY = false; // krawężnik jest u góry płótna, a w siatce to 0
   t.wrapS = THREE.RepeatWrapping;
   t.anisotropy = 8;
   return t;
