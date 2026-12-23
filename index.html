@@ -19,13 +19,26 @@
       .box { background: #10151fb8; border-radius: 10px; padding: 10px 14px; }
       .stats { left: 14px; top: 14px; display: flex; flex-direction: column; min-width: 150px; font-size: 16px; line-height: 1.45; }
       .stats b { font-size: 44px; line-height: 1; margin-bottom: 4px; }
-      .stats small, .speed small { font-size: 0.45em; font-weight: 500; opacity: 0.75; }
+      .stats small { font-size: 0.45em; font-weight: 500; opacity: 0.75; }
       .order { left: 14px; top: 170px; margin: 0; padding-left: 34px; font-size: 14px; line-height: 1.7; min-width: 190px; }
       .order em { float: right; margin-left: 14px; font-style: normal; }
-      .radar { left: 0; right: 0; bottom: 48px; height: 60px; }
+      /* strzałki stoją w 20-80% szerokości; --clear to miejsce, które zegar zajmuje od prawej, z zapasem na strzałkę */
+      .radar { --clear: 250px; left: max(0px, calc((var(--clear) - 20%) / 0.6)); right: max(0px, calc((var(--clear) - 20%) / 0.6)); bottom: 48px; height: 60px; }
       .radar div { position: absolute; bottom: 0; text-align: center; font-size: 34px; line-height: 1; text-shadow: 0 0 3px #000, 0 0 6px #000; }
       .radar span { display: block; color: #fff; font-size: 12px; font-weight: 700; }
-      .speed { right: 16px; bottom: 14px; font-size: 40px; font-weight: 800; }
+      /* zegar na takim samym tle i z taką samą czcionką jak tablice pozycji i kolejności */
+      .dial { right: 16px; bottom: 14px; width: 210px; height: 210px; }
+      .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .dial .face { fill: #10151fb8; }
+      .dial text { fill: #fff; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
+      .dial .labels { font-size: 13px; opacity: 0.75; }
+      .dial :is(.small, .big) { fill: none; stroke: #fff; stroke-width: 2; }
+      .dial .small { opacity: 0.45; }
+      .dial .big { stroke-width: 2.5; }
+      .dial .red { fill: none; stroke: #e0362f; stroke-width: 7; }
+      .dial :is(.hand, .hub) { fill: #fff; }
+      .dial .now { font-size: 38px; font-weight: 800; }
+      .dial .unit { font-size: 12px; font-weight: 500; opacity: 0.75; }
       .msg { left: 0; right: 0; top: 11%; text-align: center; }
       .gauge { left: 50%; bottom: 22px; width: 260px; height: 12px; margin-left: -130px; border: 2px solid #fff; border-radius: 8px; overflow: hidden; background: #0005; }
       .gauge i { display: block; height: 100%; width: 0; }
@@ -35,9 +48,10 @@
       .split .stats { min-width: 120px; font-size: 14px; }
       .split .stats b { font-size: 34px; }
       .split .order { left: auto; right: 14px; top: 14px; min-width: 150px; font-size: 13px; }
+      .split .dial { right: 10px; bottom: 10px; width: 140px; height: 140px; }
+      .split .radar { --clear: 174px; }
       .split .msg { top: 30%; padding: 0 12px; }
       .split .board b { font-size: 24px; }
-      .split .speed { font-size: 28px; }
       .split .gauge { width: 34%; margin-left: -17%; }
       .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; border: 1px solid #fff8; }
       #screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #0b0f1766; color: #fff; }

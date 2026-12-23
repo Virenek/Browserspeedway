@@ -11,6 +11,7 @@ import { createBikeModel, type BikeModel } from './bikeModel';
 import { createDust } from './dust';
 import type { Point } from './ragdoll';
 import { createJolt, updateJolt, type Jolt } from './jolt';
+import { createLaunch, updateLaunch, type Launch } from './launch';
 import { createLight } from './light';
 import { createRuts } from './ruts';
 import { createGovernor, degrade, loadChoice, profileFor, type Choice, type Profile } from './quality';
@@ -51,6 +52,7 @@ export function createView(cfg: Config) {
   const built = new Map<string, BikeModel>();
   const models: BikeModel[] = [];
   const jolts: Jolt[] = [];
+  const launches: Launch[] = [];
 
   apply(profile);
 
@@ -131,6 +133,7 @@ export function createView(cfg: Config) {
       watching = false;
       for (const v of views) v.snap = true;
       jolts.length = 0;
+      launches.length = 0;
       dust.clear();
       ruts.clear();
     },
@@ -167,12 +170,15 @@ export function createView(cfg: Config) {
         model.lean.rotation.x = b.fallen ? -rad(85) * Math.sign(b.turn || 1) : -b.lean;
         model.lean.rotation.x += jolt.roll.x;
         model.lean.position.y = b.fallen ? 0.22 : 0;
+        const launch = (launches[i] ??= createLaunch());
+        updateLaunch(launch, cur.phase, b, dt);
+        model.wheelie(launch.pitch);
         model.front.rotation.y = b.fallen ? 0 : Math.max(-0.9, Math.min(0.9, b.slip - jolt.yaw + jolt.steer.x));
         const turned = b.fallen ? 0 : (Math.hypot(b.vx, b.vy) * dt) / model.wheelRadius;
         for (const w of model.wheels) w.rotation.z -= turned;
         // p to stan sprzed upadku, więc ma jeszcze prędkość, z jaką zawodnik wylatuje
         if (b.fallen) model.crash(dt, p.vx, -p.vy, fence);
-        else model.pose(b.lean, jolt.sway.x, jolt.roll.x);
+        else model.pose(b.lean, jolt.sway.x, jolt.roll.x, launch.crouch, launch.legs);
         spray(b, x, y, heading, dt);
         ruts.track(i, b.fallen ? null : x - Math.cos(heading) * 0.8, b.fallen ? 0 : -(y - Math.sin(heading) * 0.8), b.slip);
         // przy bandzie podnosi się kurz, także przy samym dotknięciu

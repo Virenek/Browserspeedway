@@ -1,4 +1,5 @@
-import { isOut, speedOf } from '../sim/bike';
+import { engineRate } from '../game/engine';
+import { isOut } from '../sim/bike';
 import { clamp, wrapAngle } from '../sim/math';
 import type { Bike, State } from '../sim/types';
 
@@ -166,9 +167,7 @@ export function createAudio() {
     const ear = ears[k]!;
     const me = state.bikes[k]!;
     const now = ctx!.currentTime;
-    const speed = speedOf(b);
-    // obroty: rosną z prędkością, buksujące w ślizgu koło dodaje; bez gazu wolne obroty
-    let rate = 0.55 + b.throttle * (0.3 + 0.3 * Math.min(1, speed / 25) + 0.2 * Math.min(1, Math.abs(b.slip)));
+    let rate = engineRate(b);
     let level = 0.35 + 0.65 * b.throttle;
     const dx = b.x - ear.x;
     const dy = b.y - ear.y;

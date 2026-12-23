@@ -1,14 +1,15 @@
-import { isOut, speedOf } from '../sim/bike';
+import { isOut } from '../sim/bike';
 import type { Config } from '../sim/config';
 import { lapsDone } from '../sim/laps';
 import { rad } from '../sim/math';
 import { inFirstBend } from '../sim/rules';
 import { raceTime, standings } from '../sim/sim';
 import type { State } from '../sim/types';
+import { createDial } from './dial';
 import { chasers, createGaps } from './gaps';
 import { dot, RIDERS, type Look } from './riders';
 
-const PANE = `<div class="box stats"></div><ol class="box order"></ol><div class="box speed"></div>
+const PANE = `<div class="box stats"></div><ol class="box order"></ol><div class="dial"></div>
 <div class="msg"></div><div class="radar"></div><div class="gauge"><i></i></div>`;
 
 /** Jeden HUD na cały ekran albo po jednym na każdą połowę. */
@@ -73,7 +74,7 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
   const part = (name: string) => root.querySelector<HTMLElement>(name)!;
   const stats = part('.stats');
   const order = part('.order');
-  const speed = part('.speed');
+  const dial = createDial(part('.dial'));
   const msg = part('.msg');
   const bar = part('.gauge i');
   const radar = part('.radar');
@@ -158,7 +159,7 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
         .map((i) => `<li>${dot(heat.cast[i]!.color)}${heat.cast[i]!.name}${i === me ? ' (Ty)' : ''}<em>${gapText(state, i)}</em></li>`)
         .join('');
       if (html !== shownOrder) order.innerHTML = shownOrder = html;
-      speed.innerHTML = `${(speedOf(b) * 3.6).toFixed(0)}<small> km/h</small>`;
+      dial.update(b, state.phase);
       const text = message(state, cfg);
       if (text !== shownMsg) board(msg, (shownMsg = text));
       // wskaźnik uślizgu: jak blisko do wywrotki
