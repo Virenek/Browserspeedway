@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { frontPlate, paintBike, sidePanels, type Look } from './livery';
+import type { Leg } from './launch';
 import { createRider, type Rider } from './rider';
 
 export interface BikeModel {
@@ -13,7 +14,9 @@ export interface BikeModel {
    * Ustawia zawodnika po zmianie pochylenia i skrętu; turn to pochylenie w łuku [rad].
    * sway i roll to po zderzeniu wychył tułowia i motocykla [rad], + w prawo.
    */
-  pose(turn: number, sway?: number, roll?: number): void;
+  pose(turn: number, sway?: number, roll?: number, crouch?: number, legs?: readonly Leg[]): void;
+  /** uniesienie przodu wokół styku tylnego koła z torem [rad]; przed pose */
+  wheelie(angle: number): void;
   /** zamiast pose, gdy zawodnik leży */
   crash: Rider['crash'];
 }
@@ -45,8 +48,15 @@ export function createBikeModel(look: Look): BikeModel {
 
   const rider = createRider(helmetColor, suit);
   lean.add(rider.root);
-  const pose = (turn: number, sway = 0, roll = 0) => rider.pose(lean, frontParts, head.position, turn, sway, roll);
-  const model: BikeModel = { root, lean, front, wheels: [], wheelRadius: 0.35, pose, crash: rider.crash };
+  const pose = (turn: number, sway = 0, roll = 0, crouch = 0, legs?: readonly Leg[]) =>
+    rider.pose(lean, frontParts, head.position, turn, sway, roll, crouch, legs);
+  const wheelie = (angle: number) => {
+    const x = model.wheels[0]?.position.x ?? -0.65;
+    lean.rotation.z = angle;
+    lean.position.x = x * (1 - Math.cos(angle));
+    lean.position.y -= x * Math.sin(angle);
+  };
+  const model: BikeModel = { root, lean, front, wheels: [], wheelRadius: 0.35, pose, wheelie, crash: rider.crash };
   loadBike()
     .then((source) => {
       const parts = source.clone(); // geometria jest wspólna, materiały maluje się osobno

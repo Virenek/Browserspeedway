@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createRagdoll, JOINTS, type Joint, type Pose, type Ragdoll, type Wall } from './ragdoll';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import type { Leg } from './launch';
 import type { Pattern, Suit } from '../ui/riders';
 import { inkOn, suitAtlas } from './livery';
 
@@ -32,7 +33,7 @@ export interface Rider {
   crash(dt: number, vx: number, vz: number, wall?: Wall): void;
   root: THREE.Group;
   /** grips – układ, który skręca razem z kierownicą; origin – jego położenie przy prostej kierownicy */
-  pose(lean: THREE.Object3D, grips: THREE.Object3D, origin: THREE.Vector3, turn: number, sway: number, roll: number): void;
+  pose(lean: THREE.Object3D, grips: THREE.Object3D, origin: THREE.Vector3, turn: number, sway: number, roll: number, crouch?: number, legs?: readonly Leg[]): void;
 }
 
 /**
@@ -351,17 +352,17 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       doll.step(dt);
       follow(doll.points);
     },
-    pose(lean, grips, origin, turnLean, sway, roll) {
+    pose(lean, grips, origin, turnLean, sway, roll, crouch = 0, legs) {
       if (!body) return;
       for (const [o, q] of rest) o.quaternion.copy(q);
       doll = undefined;
-      body.position.x = seatX;
       // 0 na prostej, 1 w pełnym złożeniu; skręt jest zawsze w lewo
       const t = THREE.MathUtils.smoothstep(turnLean, 0.1, 0.5);
       for (const mesh of shaped) {
         mesh.morphTargetInfluences![mesh.morphTargetDictionary!.prosto!] = 1 - t;
         mesh.morphTargetInfluences![mesh.morphTargetDictionary!.skret!] = t;
       }
+      body.position.x = seatX + 0.07 * crouch; // przy ruszaniu zawodnik przesuwa się do przodu
       body.position.z = seatZ + 0.06 * t - 0.08 * sway; // biodra kontrują tułów
       body.position.y = seatY - 0.025 * t; // w złożeniu pochylony tułów unosi pośladki
       lean.updateWorldMatrix(true, true);
@@ -377,6 +378,11 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
       rotate('neck_01', across, 0.12 * t);
       rotate('spine_01', along, 0.25 * turnLean * t);
       rotate('neck_01', along, 0.35 * turnLean * t);
+      // ruszanie: pierś nad kierownicę, głowa zostaje w górze
+      rotate('spine_01', across, -0.36 * crouch);
+      rotate('spine_02', across, -0.2 * crouch);
+      rotate('neck_01', across, 0.36 * crouch);
+      rotate('Head', across, 0.2 * crouch);
       // po zderzeniu tułów leci osobno, a głowa stara się zostać w pionie
       const neck = -0.7 * sway - 0.5 * roll;
       rotate('spine_01', along, 0.6 * sway);
@@ -398,13 +404,21 @@ export function createRider(helmetColor: string, suit: Suit): Rider {
           foot.lerp(slide, out);
           knee.lerp(dir(0.7, 0.8, -0.6), out);
         }
+        const trail = legs?.[s === 'l' ? 0 : 1];
+        if (trail && trail.k > 0) {
+          // ruszanie: stopy za zawodnikiem, tuż nad torem, czubki w dół
+          const hip = ground.worldToLocal(worldPos(bone(`thigh_${s}`)));
+          foot.lerp(ground.localToWorld(new THREE.Vector3(hip.x - trail.back, trail.height, trail.out * z)), trail.k);
+          knee.lerp(dir(1, -0.2, 0.25 * z), trail.k);
+        }
         reach(`thigh_${s}`, `calf_${s}`, `foot_${s}`, foot, knee);
         // stopy prosto do przodu; wysunięta lewa ustawia się wzdłuż toru
         const toe = dir(1, -0.28, 0);
         if (out > 0) toe.lerp(new THREE.Vector3(1, -0.28, -0.12).applyQuaternion(heading), out);
+        if (trail) toe.lerp(dir(0.25, -1, 0), 0.8 * trail.k);
         aim(bone(`foot_${s}`), bone(`ball_${s}`), worldPos(bone(`foot_${s}`)).add(toe));
         const grip = grips.localToWorld(new THREE.Vector3(GRIP.x, GRIP.y, GRIP.z * z).sub(origin));
-        reach(`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, grip, dir(-0.3, -0.4 + 0.3 * t, z * (1 + t)));
+        reach(`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, grip, dir(-0.3, -0.4 + 0.3 * t, z * (1 + t + 0.8 * crouch)));
         hold(s, z, grips);
       }
       // środek kasku leży wzdłuż osi głowy, więc przy przechyle głowa z niego nie ucieka
