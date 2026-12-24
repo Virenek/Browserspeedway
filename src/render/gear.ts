@@ -31,6 +31,7 @@ function finish(source: THREE.BufferGeometry, name: string, material: THREE.Mesh
   g.setIndex(source.index);
   g.setAttribute('position', at);
   g.setAttribute('normal', source.getAttribute('normal'));
+  const ao = source.getAttribute('color'); // cieniowanie zakamarków wypalone w modelu, jeśli je ma
   const paint = new Uint8Array(at.count * 4);
   const skin = new Uint8Array(at.count * 4);
   const uv = new Uint16Array(at.count * 2);
@@ -38,7 +39,7 @@ function finish(source: THREE.BufferGeometry, name: string, material: THREE.Mesh
     const f = choose(name, at.getX(i), at.getY(i), at.getZ(i), material);
     // pierwiastek: ciemne kolory nie tracą odcienia w ośmiu bitach
     paint.set([byte(Math.sqrt(f.color.r)), byte(Math.sqrt(f.color.g)), byte(Math.sqrt(f.color.b)), byte(f.grime)], i * 4);
-    skin.set([byte(f.metal), byte(f.rough), byte(f.livery ?? 0), 0], i * 4);
+    skin.set([byte(f.metal), byte(f.rough), byte(f.livery ?? 0), ao ? byte(ao.getX(i)) : 255], i * 4);
     if (f.uv) uv.set([f.uv[0] * 65535, f.uv[1] * 65535], i * 2);
   }
   g.setAttribute('paint', new THREE.BufferAttribute(paint, 4, true));
@@ -96,19 +97,19 @@ export function gearMaterial(env: THREE.Texture | undefined, livery: THREE.Textu
         '#include <common>',
         `#include <common>
         attribute vec4 paint; attribute vec4 skin;
-        varying vec4 vPaint; varying vec3 vSkin; varying vec3 vAt; varying vec2 vLivery;`,
+        varying vec4 vPaint; varying vec4 vSkin; varying vec3 vAt; varying vec2 vLivery;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vPaint = vec4(paint.rgb * paint.rgb, paint.a); vSkin = skin.xyz; vAt = position; vLivery = uv;`,
+        vPaint = vec4(paint.rgb * paint.rgb, paint.a); vSkin = skin; vAt = position; vLivery = uv;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         uniform sampler2D livery; uniform vec3 dirt;
-        varying vec4 vPaint; varying vec3 vSkin; varying vec3 vAt; varying vec2 vLivery;
+        varying vec4 vPaint; varying vec4 vSkin; varying vec3 vAt; varying vec2 vLivery;
         ${NOISE}
         ${painted?.declare ?? ''}`,
       )
@@ -124,6 +125,14 @@ export function gearMaterial(env: THREE.Texture | undefined, livery: THREE.Textu
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vSkin.y, 0.95, mud);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSkin.x * (1.0 - mud);')
+      // w zakamarki dochodzi mało nieba i odbić, a słońce tylko trochę słabsze
+      .replace(
+        '#include <aomap_fragment>',
+        `reflectedLight.indirectDiffuse *= vSkin.w;
+        reflectedLight.indirectSpecular *= vSkin.w * vSkin.w;
+        reflectedLight.directDiffuse *= 0.6 + 0.4 * vSkin.w;
+        reflectedLight.directSpecular *= vSkin.w;`,
+      )
       // światło nieba daje już lampa półkulista; z otoczenia bierzemy same odbicia, inaczej kolory blakną
       .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', ''));
   };

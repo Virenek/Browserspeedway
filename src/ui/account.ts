@@ -52,7 +52,7 @@ export function accountHtml(a: Account | null) {
       <div class="preview">
         <canvas role="img" aria-label="Twój zawodnik i motocykl; przeciągnij, żeby obrócić"></canvas>
         <span class="who">${escape(nick)}</span>
-        <small>Przeciągnij, żeby obrócić. Kolor kasku zależy od pola startowego.</small>
+        <small>Przeciągnij, żeby obrócić. Kask i plastron mają kolor pola startowego.</small>
       </div>
     </div>
     ${soonHtml('livery')}

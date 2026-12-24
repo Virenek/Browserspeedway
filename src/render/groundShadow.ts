@@ -13,7 +13,7 @@ const REACH = 2.2; // m od środka komórki: tyle zajmuje motocykl razem z cieni
 const SKEW = { x: SUN.x / SUN.y, z: SUN.z / SUN.y }; // m przesunięcia cienia na metr wysokości
 const MIDDLE = 0.85; // wysokość, której cień trafia w środek komórki
 
-/** Materiały, które rzucają cień: motocykl, kask i strój; bez tablicy i styku opon. */
+/** Materiały, które rzucają cień: motocykl, kask i strój; bez styku opon. */
 const CASTS = new Set(['sprzet', 'stroj']);
 
 interface Caster {

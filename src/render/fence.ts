@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Config } from '../sim/config';
 import { pointOnTrack } from '../sim/track';
 import type { Venue } from '../sim/tracks';
+import { drawMark, type Mark } from './mark';
 import { shale } from './surface';
 
 /*
@@ -9,7 +10,6 @@ import { shale } from './surface';
  * Wygląd, nie symulacja: tu wolno używać Math.random.
  */
 
-type Mark = 'disc' | 'ring' | 'bars' | 'wedge' | 'none';
 interface Ad {
   text: string;
   small?: string;
@@ -76,22 +76,7 @@ function drawAd(ctx: CanvasRenderingContext2D, ad: Ad, x: number, y: number, w: 
   }
   const cx = left + r;
   const cy = y + h * 0.48;
-  ctx.fillStyle = ctx.strokeStyle = ad.accent;
-  ctx.lineWidth = r * 0.42;
-  ctx.beginPath();
-  if (ad.mark === 'disc') ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  if (ad.mark === 'wedge') {
-    ctx.moveTo(cx - r, cy + r * 0.85);
-    ctx.lineTo(cx + r * 0.15, cy - r);
-    ctx.lineTo(cx + r, cy + r * 0.85);
-  }
-  ctx.fill();
-  if (ad.mark === 'ring') {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.8, 0.5, Math.PI * 1.75);
-    ctx.stroke();
-  }
-  if (ad.mark === 'bars') for (let k = 0; k < 3; k++) ctx.fillRect(cx - r + k * r * 0.7, cy - r + k * r * 0.35, r * 0.42, r * 2 - k * r * 0.35);
+  drawMark(ctx, ad.mark, cx, cy, r, ad.accent);
 }
 
 /** Szlaka, fale plandeki i szwy na jednym segmencie; malowane dwa razy i kładzione na wszystkie reklamy. */

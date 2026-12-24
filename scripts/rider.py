@@ -1,5 +1,5 @@
 # Buduje strój i kask zawodnika na szkielecie z public/models/rider.glb i zapisuje public/models/kit.glb.
-# Siatki są w pozie spoczynkowej, z wagami do kości; kolory zawodnika nakłada gra (src/render/rider.ts).
+# Siatki są w pozie spoczynkowej, z wagami do kości; kolory zawodnika nakłada gra (src/render/suit.ts).
 # Kurtka i spodnie mają dwa kształty docelowe (prosto, skret) z symulacji tkaniny w pozach gry
 # ze scripts/rider-poses.json (patrz scripts/rider-poses.mjs).
 # Uruchomienie: blender -b --python scripts/rider.py
@@ -21,7 +21,7 @@ X, Y, Z = V((1, 0, 0)), V((0, 1, 0)), V((0, 0, 1))  # z w górę, przód to -y, 
 
 # materiały to tylko nazwy, po których gra dobiera kolor i cieniowanie
 MAT = {n: bpy.data.materials.new(n) for n in
-       ('kurtka', 'spodnie', 'rekawice', 'czern', 'biel', 'szary', 'metal', 'skorupa', 'front', 'smuga', 'pasek', 'szyba')}
+       ('kurtka', 'spodnie', 'plastron', 'rekawice', 'but', 'czern', 'metal', 'skorupa', 'front', 'smuga', 'pasek', 'szyba')}
 parts = []  # siatki stroju: (obiekt, kość albo None, gdy wagi bierze ze skóry)
 
 
@@ -101,31 +101,34 @@ def fuse(name, bm, voxel, smooth_it):
 # ---------- kurtka ----------
 bm = bmesh.new()
 loft(bm, [torso_ring(*r) for r in [
-    (1.0, 0.118, 0.082, 0.078), (1.045, 0.134, 0.098, 0.098), (1.10, 0.138, 0.098, 0.102),
-    (1.20, 0.150, 0.112, 0.108), (1.30, 0.170, 0.128, 0.118), (1.38, 0.190, 0.122, 0.122),
-    (1.45, 0.200, 0.098, 0.112), (1.50, 0.150, 0.075, 0.095), (1.535, 0.078, 0.068, 0.078), (1.565, 0.068, 0.062, 0.070)]], 48)
+    (1.0, 0.136, 0.098, 0.104), (1.045, 0.137, 0.099, 0.108), (1.10, 0.131, 0.097, 0.100), (1.17, 0.126, 0.097, 0.092),
+    (1.25, 0.136, 0.106, 0.106), (1.32, 0.156, 0.116, 0.120), (1.39, 0.184, 0.112, 0.130), (1.45, 0.196, 0.092, 0.128),
+    (1.50, 0.150, 0.068, 0.108), (1.535, 0.078, 0.064, 0.080), (1.565, 0.066, 0.058, 0.070)]], 48)
 for s, side in ((1, 'l'), (-1, 'r')):
     sh, el, hd = J['upperarm_' + side], J['lowerarm_' + side], J['hand_' + side]
     pts = [V((s * 0.12, sh.y, 1.41)), sh + V((-s * 0.02, 0, -0.008)), sh.lerp(el, 0.45), sh.lerp(el, 0.8), el,
-           el.lerp(hd, 0.22), el.lerp(hd, 0.55), el.lerp(hd, 0.93)]
+           el.lerp(hd, 0.22), el.lerp(hd, 0.5), el.lerp(hd, 0.78), el.lerp(hd, 0.95)]
     # łokieć grubszy niż w renderach: gra nie zachowuje objętości przy zgięciu
-    tube(bm, pts, [0.075, 0.070, 0.058, 0.063, 0.072, 0.064, 0.048, 0.035])
+    tube(bm, pts, [0.075, 0.068, 0.057, 0.058, 0.064, 0.059, 0.050, 0.041, 0.035])
 jacket = fuse('kurtka', bm, 0.009, 6)
 apply(jacket, 'REMESH', mode='VOXEL', voxel_size=0.015)
 finish(jacket, 'kurtka')
 
 # ---------- spodnie ----------
 bm = bmesh.new()
-loft(bm, [torso_ring(*r, e=1.0) for r in [(0.865, 0.085, 0.068, 0.062), (0.895, 0.125, 0.090, 0.082), (0.94, 0.148, 0.100, 0.092),
-                                          (0.99, 0.142, 0.102, 0.098), (1.035, 0.140, 0.100, 0.102), (1.065, 0.134, 0.094, 0.096)]], 48)
+loft(bm, [torso_ring(*r, e=1.0) for r in [(0.865, 0.085, 0.068, 0.062), (0.895, 0.122, 0.088, 0.082), (0.94, 0.143, 0.097, 0.094),
+                                          (0.99, 0.133, 0.096, 0.097), (1.035, 0.128, 0.092, 0.098), (1.065, 0.124, 0.090, 0.092)]], 48)
 for s in (1, -1):
     bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0,
                                matrix=Matrix.Translation((s * 0.066, 0.068, 0.925)) @ Matrix.Diagonal((0.078, 0.076, 0.088, 1.0)))
 for s, side in ((1, 'l'), (-1, 'r')):
     hip, knee, ankle = J['thigh_' + side], J['calf_' + side], J['foot_' + side]
     pts = [V((s * 0.085, hip.y, 0.985)), hip + V((s * 0.006, 0, -0.06)), hip.lerp(knee, 0.3), hip.lerp(knee, 0.55),
-           hip.lerp(knee, 0.82), knee, knee.lerp(ankle, 0.16), knee.lerp(ankle, 0.38), knee.lerp(ankle, 0.62)]
-    tube(bm, pts, [0.092, 0.101, 0.089, 0.078, 0.078, 0.086, 0.074, 0.062, 0.052])
+           hip.lerp(knee, 0.82), knee, knee.lerp(ankle, 0.16), knee.lerp(ankle, 0.38), knee.lerp(ankle, 0.62), knee.lerp(ankle, 0.85), knee.lerp(ankle, 0.99)]
+    tube(bm, pts, [0.090, 0.098, 0.086, 0.075, 0.071, 0.074, 0.069, 0.064, 0.057, 0.052, 0.055])
+    # ochraniacze kolana i goleni pod tkaniną
+    for z, y, size in ((0.545, -0.030, (0.056, 0.050, 0.085)), (0.36, -0.012, (0.046, 0.052, 0.130))):
+        bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0, matrix=Matrix.Translation((knee.x, y, z)) @ Matrix.Diagonal((*size, 1.0)))
 trousers = fuse('spodnie', bm, 0.009, 6)
 apply(trousers, 'REMESH', mode='VOXEL', voxel_size=0.015)
 finish(trousers, 'spodnie')
@@ -145,7 +148,7 @@ bm.transform(world)
 bm.normal_update()
 for i, v in enumerate(bm.verts):
     if keep[i]:
-        v.co += v.normal * 0.0045
+        v.co += v.normal * 0.003
 bmesh.ops.delete(bm, geom=[v for i, v in enumerate(bm.verts) if not keep[i]], context='VERTS')
 # dłoń z modelu jest pocięta na szwach i otwarta w nadgarstku; scalanie wymaga zamkniętej siatki
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0006)
@@ -153,32 +156,26 @@ bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
 for side in ('l', 'r'):
     el, wr = J['lowerarm_' + side], J['hand_' + side]
     mid = (J['index_01_' + side] + J['pinky_01_' + side]) / 2
-    tube(bm, [el.lerp(wr, 0.74), el.lerp(wr, 0.84), el.lerp(wr, 0.94), wr, wr.lerp(mid, 0.35), wr.lerp(mid, 0.6)],
-         [0.043, 0.044, 0.040, 0.034, 0.033, 0.028])
+    tube(bm, [el.lerp(wr, 0.80), el.lerp(wr, 0.88), el.lerp(wr, 0.95), wr, wr.lerp(mid, 0.35), wr.lerp(mid, 0.6)],
+         [0.044, 0.043, 0.038, 0.033, 0.031, 0.026])
 finish(fuse('rekawice', bm, 0.0032, 4), 'rekawice', tris=5000)
 for side in ('l', 'r'):
     el, wr = J['lowerarm_' + side], J['hand_' + side]
-    d, c = (wr - el).normalized(), el.lerp(wr, 0.86)
+    d, c = (wr - el).normalized(), el.lerp(wr, 0.92)
     bm = bmesh.new()
-    tube(bm, [c - d * 0.014, c + d * 0.014], [0.0455, 0.0445], 20)
+    tube(bm, [c - d * 0.010, c + d * 0.010], [0.0425, 0.0405], 20)
     finish(link('opaska', bm), 'czern', 'lowerarm_' + side)
 
-# ---------- buty, klamry i stalowa laczka ----------
+# ---------- niskie buty i stalowa laczka ----------
 for s, side in ((1, 'l'), (-1, 'r')):
     knee, ankle, ball = J['calf_' + side], J['foot_' + side], J['ball_' + side]
     d = (ankle - knee).normalized()
-    bm = bmesh.new()
-    top = knee.lerp(ankle, 0.42)
-    tube(bm, [top, top.lerp(ankle, 0.08), top.lerp(ankle, 0.5), ankle - d * 0.03, ankle + d * 0.035], [0.058, 0.064, 0.055, 0.052, 0.05])
     toe = (ball - ankle).normalized()
-    tube(bm, [ankle - toe * 0.055 + d * 0.035, ankle + toe * 0.04 + d * 0.02, ball - d * 0.012, ball + toe * 0.05 - d * 0.005, ball + toe * 0.085],
-         [0.05, 0.058, 0.05, 0.043, 0.02])
-    boot = finish(fuse('but_' + side, bm, 0.006, 3), 'czern', tris=1400)
-    for f in (0.2, 0.42, 0.64, 0.86):
-        c, r = top.lerp(ankle, f), 0.064 - 0.012 * f
-        bm = bmesh.new()
-        tube(bm, [c - d * 0.011, c + d * 0.011], [r + 0.0015, r + 0.0015], 16)
-        finish(link('klamra', bm), 'szary', 'calf_' + side)
+    bm = bmesh.new()
+    tube(bm, [knee.lerp(ankle, 0.80), knee.lerp(ankle, 0.92), ankle, ankle + d * 0.035], [0.043, 0.045, 0.045, 0.043])
+    tube(bm, [ankle - toe * 0.048 + d * 0.040, ankle + toe * 0.03 + d * 0.026, ankle.lerp(ball, 0.62) + d * 0.004, ball - d * 0.010,
+              ball + toe * 0.045 - d * 0.006, ball + toe * 0.078], [0.040, 0.050, 0.047, 0.042, 0.036, 0.018])
+    boot = finish(fuse('but_' + side, bm, 0.005, 3), 'but', tris=1600)
     if side == 'l':
         pts = [v.co.copy() for v in boot.data.vertices]
         zmin = min(p.z for p in pts)
@@ -199,30 +196,23 @@ for s, side in ((1, 'l'), (-1, 'r')):
         apply(plate, 'SOLIDIFY', thickness=0.007, offset=0)
         finish(plate, 'metal', 'ball_l')
 
-# ---------- kołnierz i ochraniacz pleców ----------
+# ---------- kołnierz ----------
 bm = bmesh.new()
-n, m, c = 32, 10, V((0, 0.025, 1.53))
+n, m, c = 32, 10, V((0, 0.018, 1.524))
 rows = []
 for i in range(n):
     a = 2 * math.pi * i / n
     row = []
     for j in range(m):
         b = 2 * math.pi * j / m
-        rr = 0.024 * math.cos(b)
-        row.append(bm.verts.new(c + V((math.cos(a) * (0.092 + rr), math.sin(a) * (0.098 + rr), 0.0168 * math.sin(b) + 0.022 * math.sin(a)))))
+        rr = 0.018 * math.cos(b)
+        row.append(bm.verts.new(c + V((math.cos(a) * (0.080 + rr), math.sin(a) * (0.088 + rr), 0.0168 * math.sin(b) + 0.022 * math.sin(a)))))
     rows.append(row)
 for i in range(n):
     for j in range(m):
         bm.faces.new((rows[i][j], rows[(i + 1) % n][j], rows[(i + 1) % n][(j + 1) % m], rows[i][(j + 1) % m]))
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-finish(link('kolnierz', bm), 'biel', 'spine_03')
-bm = bmesh.new()
-bmesh.ops.create_cube(bm, size=1)
-bmesh.ops.scale(bm, vec=(0.17, 0.022, 0.13), verts=bm.verts)
-bmesh.ops.translate(bm, vec=(0, 0.118, 1.445), verts=bm.verts)
-prot = link('ochraniacz', bm)
-apply(prot, 'SUBSURF', levels=2)
-finish(prot, 'czern', 'spine_03')
+finish(link('kolnierz', bm), 'czern', 'spine_03')
 
 # ---------- wagi i jedna siatka ze szkieletem ----------
 for o, bone in parts:
@@ -341,8 +331,10 @@ def jacket_pins(p):
 
 
 def trouser_pins(p):
-    if p[2] < 0.30 or p[2] > 0.86:
+    if p[2] < 0.12 or p[2] > 0.86:
         return 1.0
+    if p[2] < 0.30:
+        return 0.9
     if p[2] > 0.82 or abs(p[2] - 0.542) < 0.10:
         return 0.92
     return 0.55 - 0.45 * near(p[2], 0.33, 0.08)
@@ -422,6 +414,91 @@ def shapes(o, pins):
 shapes(jacket, jacket_pins)
 shapes(trousers, trouser_pins)
 scene.frame_set(1)
+
+# ---------- plastron: kawałek kurtki odsunięty od ciała, więc układa się tak samo jak ona ----------
+# brzeg na jednym boku: (odległość od środka, wysokość); te same liczby ma src/render/suit.ts
+ARMHOLE = [(0.30, 1.330), (0.176, 1.345), (0.156, 1.380), (0.149, 1.430), (0.149, 1.620)]
+NECK = {1: [(0.082, 1.620), (0.082, 1.525), (0.055, 1.500), (0.0, 1.493)],  # z tyłu
+        -1: [(0.082, 1.620), (0.082, 1.500), (0.055, 1.462), (0.0, 1.450)]}
+HEM = 1.100
+
+
+def right_of(line, x, z):
+    """Czy punkt leży na zewnątrz łamanej biegnącej z góry na dół albo z dołu do góry."""
+    for (x0, z0), (x1, z1) in zip(line, line[1:]):
+        if min(z0, z1) <= z <= max(z0, z1) and z0 != z1:
+            return x > x0 + (x1 - x0) * (z - z0) / (z1 - z0)
+    return False
+
+
+def in_vest(x, y, z, inset=0.0):
+    x = abs(x)
+    if z < HEM + inset or right_of(ARMHOLE, x + inset, z + inset * 0.5):
+        return False
+    line = NECK[1 if y > 0.02 else -1]
+    return z + inset < line[-1][1] or right_of(line, x - inset, z + inset)
+
+
+def recut(o, name, keep, planes=(), lift=0.0, even=0):
+    """Nowa siatka z tej części `o`, dla której keep(środek ściany), z wagami i kształtami; lift odsuwa ją i dokłada brzeg."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    for co, no in planes:
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1.5e-3, plane_co=co, plane_no=no)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not keep(*f.calc_center_median())], context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.verts.index_update()
+    deform = bm.verts.layers.deform.active
+    held = [dict(v[deform].items()) for v in bm.verts]
+    faces = [[v.index for v in f.verts] for f in bm.faces]
+    edges = np.array([(e.verts[0].index, e.verts[1].index) for e in bm.edges])
+    edges = np.concatenate([edges, edges[:, ::-1]])
+    rim = [(l.vert.index, l.link_loop_next.vert.index) for f in bm.faces for l in f.loops if l.edge.is_boundary]
+    border = {i: len(held) + k for k, i in enumerate(sorted({i for pair in rim for i in pair}))}
+    free = np.array([0.0 if i in border else 1.0 for i in range(len(held))])
+    shapes_at = {}
+    for key in o.data.shape_keys.key_blocks.keys():
+        layer = bm.verts.layers.shape[key]
+        for v in bm.verts:
+            v.co = v[layer]
+        bm.normal_update()
+        at = np.array([tuple(v.co) for v in bm.verts])
+        if lift:
+            normal = np.array([tuple(v.normal) for v in bm.verts])
+            out = smooth(at + normal * lift, edges, free, even)  # brzeg zostaje równy
+            at = np.concatenate([out, (at - normal * 0.006)[list(border)]])  # brzeg wchodzi pod kurtkę
+        shapes_at[key] = at
+    bm.free()
+    if lift:
+        faces += [[b, a, border[a], border[b]] for a, b in rim]
+        held += [held[i] for i in border]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([V(q) for q in shapes_at['Basis']], [], faces)
+    new = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(new)
+    groups = [new.vertex_groups.new(name=g.name) for g in o.vertex_groups]
+    for i, w in enumerate(held):
+        for g, value in w.items():
+            groups[g].add([i], value, 'REPLACE')
+    for key, at in shapes_at.items():
+        new.shape_key_add(name=key).data.foreach_set('co', at.astype(np.float32).ravel())
+    me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+    return new
+
+
+planes = [((0, 0, HEM), (0, 0, 1)), ((0, 0.02, 0), (0, 1, 0))]
+for line in (ARMHOLE, *NECK.values()):
+    for (x0, z0), (x1, z1) in zip(line, line[1:]):
+        # kierunek musi mieć długość 1, bo od niego zależy tolerancja cięcia
+        planes += [((s * x0, 0, z0), V((s * (z1 - z0), 0, -(x1 - x0))).normalized()) for s in (1, -1)]
+vest = recut(jacket, 'plastron', in_vest, planes, 0.0075, 4)
+vest.data.materials.append(MAT['plastron'])
+under = recut(jacket, 'kurtka_2', lambda x, y, z: not in_vest(x, y, z, 0.03))  # czego nie widać, tego nie rysujemy
+under.data.materials.append(MAT['kurtka'])
+bpy.data.objects.remove(jacket)
+parts[0] = (under, None)
+parts.append((vest, None))
+
 bpy.data.objects.remove(body)
 bpy.ops.object.select_all(action='DESELECT')
 for o, _ in parts:
@@ -574,7 +651,7 @@ patch('paseczek', strap, span(0.014, 0.024, 1), lambda t, z: surf(t, z, 0.0115),
 
 def peak_pt(u, t):
     base = surf(u * 1.30, 0.082 - 0.040 * u ** 4, 0.007)
-    p = base + V((0, -0.118 * (1 - 0.88 * u * u) * t, 0.040 * t * (1 - u * u) + 0.012 * t * t))
+    p = base + V((0, -0.092 * (1 - 0.88 * u * u) * t, 0.030 * t * (1 - u * u) + 0.010 * t * t))
     p.x = base.x * (1 - 0.10 * t) + u * 0.012 * t
     return p
 
