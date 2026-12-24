@@ -5,6 +5,7 @@ import { createSurroundings } from './light';
 import type { Look } from './livery';
 
 const START_YAW = -0.6; // trzy czwarte od przodu
+const FOV = 30; // ° w pionie
 const SPIN = 0.35; // rad/s, dopóki gracz sam nie obróci
 
 export function createPreview(canvas: HTMLCanvasElement) {
@@ -18,7 +19,7 @@ export function createPreview(canvas: HTMLCanvasElement) {
   const sun = new THREE.DirectionalLight(0xffeace, 2.3);
   sun.position.set(2, 3, 4);
   scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 50);
   camera.position.set(0, 1.2, 3.9);
   camera.lookAt(0, 0.75, 0);
 
@@ -46,8 +47,8 @@ export function createPreview(canvas: HTMLCanvasElement) {
     old.root.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       if (o.geometry.userData.own) o.geometry.dispose();
-      for (const material of [o.material].flat() as (THREE.Material & { map?: THREE.Texture })[]) {
-        material.map?.dispose();
+      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
+      for (const material of [o.material].flat() as THREE.Material[]) {
         (material.userData.atlas as THREE.Texture | undefined)?.dispose();
         material.dispose();
       }
@@ -66,6 +67,9 @@ export function createPreview(canvas: HTMLCanvasElement) {
     if (size.x !== w || size.y !== h) {
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
+      // w wąskim okienku szerszy kąt, żeby motocykl z boku mieścił się od deflektora po przednie koło
+      const { degToRad, radToDeg } = THREE.MathUtils;
+      camera.fov = 2 * radToDeg(Math.atan(Math.tan(degToRad(FOV / 2)) * Math.max(1, 1.2 / camera.aspect)));
       camera.updateProjectionMatrix();
     }
     if (!model) return;

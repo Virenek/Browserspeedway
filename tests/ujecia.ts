@@ -47,6 +47,10 @@ const SHOTS: Record<string, (b: Bike) => Shot> = {
   przod: beside(-2.6, 0.9, 1.15, 0, 0.7, 42),
   silnik: beside(-0.15, 1.25, 0.75, 0, 0.45, 42),
   kask: beside(-0.95, 0.75, 1.35, -0.1, 1.15, 38),
+  grzbiet: beside(1.5, 0.5, 1.5, 0, 1.0, 38),
+  noga: beside(0.1, 1.7, 0.9, -0.1, 0.75, 38),
+  nogalewa: beside(-0.5, -1.6, 0.9, -0.1, 0.7, 40),
+  piers: beside(-1.5, 0.35, 1.2, 0, 0.95, 38),
   cien: beside(3.4, 1.6, 3.4, 0.2, 0.1, 42),
   // jak zbliżenia z filmu: z trybuny na łuku przez murawę na drugi łuk
   film: () => ({ at: [end * 0.2, 7, innerRadius(cfg) + cfg.track.straightWidth + 3], to: [end * 0.98, 0, 6], fov: 30 }),

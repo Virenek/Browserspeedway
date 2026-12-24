@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fuse, gearMaterial, type Finish } from './gear';
-import { bikeLivery, frontPlate, liveryUv, type Look } from './livery';
+import { bikeLivery, liveryUv, PAINTED, type Look, type Painted } from './livery';
 import { createRider, type Posture, type Rider } from './rider';
 
 export interface BikeModel {
@@ -32,7 +32,7 @@ const loadBike = () =>
       const { x: ox, y: oy } = node.position; // przód jest w układzie osi skrętu
       fuse(node, (material, x, y, z, { color, metalness, roughness }) => {
         const f = { color, metal: metalness, rough: roughness };
-        return wheel ? wheelFinish(f, material, Math.hypot(x, y)) : partFinish(f, material, x + ox, y + oy, z);
+        return wheel ? wheelFinish(f, material, x, y, z) : partFinish(f, material, x + ox, y + oy, z);
       }, blank);
     }
     return scene;
@@ -41,11 +41,13 @@ const loadBike = () =>
 const blank = new THREE.MeshBasicMaterial(); // zanim zawodnik dostanie własne malowanie
 type Metal = Pick<Finish, 'color' | 'metal' | 'rough'>;
 
-/** Koło: bieżnik jest cały w szlace, bok opony i obręcz tylko przykurzone. */
-function wheelFinish(f: Metal, material: string, r: number): Finish {
-  if (material !== 'tyre') return { ...f, grime: r > 0.2 ? 0.22 : 0.12 };
-  const groove = r > 0.31 && r < 0.334 ? 0.78 : r > 0.34 && r < 0.354 ? 0.78 : 0.5; // starte wierzchy kostek są ciemniejsze niż rowki
-  return { ...f, grime: groove };
+/** Koło: bieżnik jest przykurzony w rowkach, bok opony i obręcz tylko trochę. */
+function wheelFinish(f: Metal, material: string, x: number, y: number, z: number): Finish {
+  if (material === 'disc') return { ...f, grime: 0.2, livery: 1, uv: liveryUv('disc', x, y, z) };
+  const r = Math.hypot(x, y);
+  if (material !== 'tyre') return { ...f, grime: r > 0.2 ? 0.12 : 0.06 };
+  const groove = (r > 0.3 && r < 0.334) || (r > 0.34 && r < 0.357); // starte wierzchy kostek są ciemniejsze niż rowki
+  return { ...f, grime: groove ? 0.34 : 0.14 };
 }
 
 const HEAT = [new THREE.Color(0.42, 0.28, 0.14), new THREE.Color(0.26, 0.22, 0.3), new THREE.Color(0.5, 0.45, 0.36)];
@@ -53,11 +55,11 @@ const HEAT = [new THREE.Color(0.42, 0.28, 0.14), new THREE.Color(0.26, 0.22, 0.3
 /** Reszta: im niżej i bliżej tylnego koła, tym więcej brudu. */
 function partFinish(f: Metal, material: string, x: number, y: number, z: number): Finish {
   const { smoothstep } = THREE.MathUtils;
-  const grime = 0.05 + 0.24 * smoothstep(0.62 - y, 0, 0.45) + 0.14 * smoothstep(-x, 0.35, 0.8);
-  if (material === 'tank') return { ...f, metal: 0, rough: 0.34, grime: grime * 0.8, livery: 1, uv: liveryUv(x, y, z) };
+  const grime = 0.03 + 0.2 * smoothstep(0.62 - y, 0, 0.45) + 0.1 * smoothstep(-x, 0.35, 0.8);
+  if (PAINTED.has(material)) return { ...f, grime: grime * 0.8, livery: 1, uv: liveryUv(material as Painted, x, y, z) };
   if (material !== 'exhaust') return { ...f, grime };
   // rura przy głowicy jest słomkowa, dalej fioletowa i dopiero potem stalowa
-  const heat = Math.hypot(x - 0.24, y - 0.57, z - 0.06);
+  const heat = Math.hypot(x - 0.24, y - 0.34, z - 0.02);
   const color = heat < 0.1 ? HEAT[0]!.clone().lerp(HEAT[1]!, heat / 0.1)
     : heat < 0.24 ? HEAT[1]!.clone().lerp(HEAT[2]!, (heat - 0.1) / 0.14)
     : HEAT[2]!.clone().lerp(f.color, Math.min(1, (heat - 0.24) / 0.2));
@@ -76,7 +78,9 @@ function contactPatches() {
     g.setAttribute('color', new THREE.Float32BufferAttribute(color.flat(), 4));
     return g.scale(long, wide, 1).rotateX(-Math.PI / 2).translate(x, 0.012, 0);
   };
-  return mergeGeometries([patch(-0.65, 0.3, 0.13), patch(0.687, 0.26, 0.09)])!;
+  const g = mergeGeometries([patch(-0.65, 0.3, 0.13), patch(0.687, 0.26, 0.09)])!;
+  g.userData.own = true; // podgląd w Profilu zwalnia ją po przemalowaniu
+  return g;
 }
 
 /** Motocykl z zawodnikiem; oś +x to przód. */
@@ -121,9 +125,6 @@ export function createBikeModel(look: Look): BikeModel {
         if (o instanceof THREE.Mesh) o.material = material;
       });
       head.position.copy(frontPart.position);
-      const plate = frontPlate(look);
-      plate.position.set(0.53, 0.9, 0).sub(frontPart.position);
-      frontParts.add(plate);
       frontPart.position.set(0, 0, 0);
       model.wheels.push(part('rearWheel'), part('frontWheel'));
       lean.add(part('body'), part('rearWheel'));

@@ -4,9 +4,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Leg } from './launch';
-import type { Pattern, Suit } from '../ui/riders';
-import { DIRT, fuse, gearMaterial, NOISE, type Finish, type Painted } from './gear';
-import { inkOn, suitAtlas } from './livery';
+import type { Suit } from '../ui/riders';
+import { fuse, gearMaterial, type Finish, type Painted } from './gear';
+import { PIECES, suitMaterial } from './suit';
 
 /**
  * Zawodnik: szkielet z „Universal Base Characters” (Quaternius, CC0), strój i kask ze scripts/rider.py.
@@ -35,7 +35,8 @@ const SPINE: [string, number, number, number, number, number][] = [
   ['spine_03', -0.12, 0.15, -0.8, 0, 0],
 ];
 
-const PATTERNS: Pattern[] = ['sleeves', 'halves', 'chevron', 'stripes'];
+// kto oddaje brakujące centymetry do manetki: kość, część braku i największy obrót [rad]
+const LEND = [['clavicle', 1, 0.4], ['spine_03', 0.4, 0.3], ['spine_02', 0.55, 0.3], ['spine_01', 1, 0.3], ['clavicle', 1, 0.15]] as const;
 
 export interface Rider {
   /** Po upadku: zawodnik spada z motocykla i koziołkuje; (vx, vz) to jego prędkość w chwili upadku. */
@@ -67,8 +68,6 @@ export interface Posture {
   legs?: readonly Leg[];
 }
 
-const PIECES = ['kurtka', 'spodnie', 'rekawice', 'czern', 'szary', 'metal', 'biel']; // części stroju w modelu
-
 /** Skleja części stroju w jedną siatkę: rysuje się raz, a nie siedem razy, także do mapy cieni. */
 function fuseSuit(scene: THREE.Object3D) {
   const parts: THREE.SkinnedMesh[] = [];
@@ -92,172 +91,6 @@ function fuseSuit(scene: THREE.Object3D) {
   suit.bind(first.skeleton, first.bindMatrix);
   first.parent!.add(suit);
   for (const p of parts) p.removeFromParent();
-}
-
-/**
- * Cały strój maluje shader z pozycji w pozie spoczynkowej (+y góra, +z przód, +x lewa strona),
- * więc panele mają ostre krawędzie, nie potrzeba tekstur i każdy zawodnik ma własne barwy.
- */
-function suitMaterial(helmet: THREE.Color, suit: Suit) {
-  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide });
-  material.name = 'stroj';
-  const atlas = suitAtlas({ color: `#${helmet.getHexString()}`, suit });
-  material.userData.atlas = atlas; // podgląd w Profilu zwalnia ją po przemalowaniu
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, {
-      mainColor: { value: new THREE.Color(suit.main) },
-      accentColor: { value: new THREE.Color(suit.accent).multiplyScalar(0.9) },
-      panelColor: { value: new THREE.Color(inkOn(suit.main)).multiplyScalar(0.8) },
-      dirt: { value: DIRT },
-      pattern: { value: PATTERNS.indexOf(suit.pattern) },
-      atlas: { value: atlas },
-    });
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float piece; varying float vPiece; varying vec3 vBind; varying vec3 vBindNormal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position; vBindNormal = normal; vPiece = piece;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        uniform vec3 mainColor, accentColor, panelColor, dirt; uniform int pattern; uniform sampler2D atlas;
-        varying float vPiece; varying vec3 vBind; varying vec3 vBindNormal;
-        ${NOISE}
-        vec3 cloth;        // kolor tkaniny
-        float grain;       // rozmiar piksela na tkaninie [m]
-        float seams = 0.0; // jak blisko szwu
-        // d to odległość od krawędzi w metrach, ujemna w środku; krawędź wygładza się na jeden piksel
-        float inside(float d) { return clamp(0.5 - d / (grain + 0.0004), 0.0, 1.0); }
-        void panel(vec3 color, float d) { cloth = mix(cloth, color, inside(d)); }
-        void seam(float d) { seams = max(seams, 1.0 - smoothstep(0.0012, 0.0032 + grain, abs(d))); }
-        // panel obszyty szwem
-        void sewn(vec3 color, float d) { panel(color, d); seam(d); }
-        // nadruk z komórki atlasu
-        void print(vec2 cell, vec2 uv, float visible) {
-          if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return;
-          vec4 t = texture2D(atlas, (cell + uv) * 0.5);
-          cloth = mix(cloth, t.rgb * 0.85, t.a * visible);
-        }
-        // 1 w środku stawu, 0 dalej niż r
-        float joint(float v, float c, float r) { float d = (v - c) / r; return max(0.0, 1.0 - d * d); }
-        // odległość od ukośnych pasów o podziałce k i szerokości w (0–1)
-        float bands(float v, float k, float w) { return (abs(fract(v * k) - 0.5 * w) - 0.5 * w) / k; }`,
-      )
-      .replace(
-        '#include <color_fragment>',
-        `float x = vBind.x, y = vBind.y, z = vBind.z, ax = abs(vBind.x);
-        vec3 n = normalize(vBindNormal);
-        grain = length(fwidth(vBind));
-        int part = int(vPiece + 0.5);
-        bool legs = part == 1;
-        float side = n.x * sign(x); // + na zewnątrz
-        vec3 dark = vec3(0.02), guard = mix(mainColor, dark, 0.72);
-        float shade = 1.0;   // zagłębienia, do których nie dochodzi światło nieba
-        float mud = 0.12;
-        float folds = 0.0;
-        // na kurtce 0 to tułów, 1 to rękaw; fałdy przechodzą między nimi płynnie
-        float sleeve = part == 0 ? smoothstep(0.15, 0.25, ax) : 0.0;
-        cloth = dark;
-        if (part < 2) {
-          cloth = mainColor;
-          if (pattern == 1) panel(accentColor, -x);
-          if (legs) {
-            // siedzenie i krok z ciemnej, mocniejszej tkaniny
-            if (n.z < 0.0) sewn(mix(mainColor, dark, 0.7), max(abs(y - 0.895) - 0.095, max(ax - 0.13, (n.z + 0.25) * 0.1)));
-            // lampas zwęża się ku kolanu, a na kolanie jest pikowany ochraniacz
-            sewn(accentColor, max((0.80 + 0.10 * smoothstep(0.95, 0.55, y) - side) * 0.06, y - 0.96));
-            if (n.z > 0.0) {
-              float pad = max(max(abs(y - 0.545) - 0.095, abs(ax - 0.11) - 0.062), (0.2 - n.z) * 0.06);
-              sewn(guard, pad);
-              if (pad < 0.0) seams = max(seams, 0.7 * smoothstep(0.75, 1.0, abs(sin(y * 210.0))) * (1.0 - smoothstep(0.004, 0.012, grain)));
-              print(vec2(0.0, 0.0), vec2((ax - 0.11) / 0.085 + 0.5, (y - 0.645) / 0.26), step(0.35, n.z));
-            }
-            folds = max(max(joint(y, 0.56, 0.20), joint(y, 0.90, 0.14)), joint(y, 0.36, 0.13));
-            shade = 1.0 - 0.45 * smoothstep(0.1, 0.8, -side) * smoothstep(0.45, 0.85, y) - 0.35 * smoothstep(0.99, 1.05, y);
-            mud = 0.05 + 0.24 * smoothstep(0.62, 0.28, y) + 0.06 * step(n.z, -0.3);
-          } else {
-            // szewrony i pasy tylko na kurtce: na biodrach łamały sylwetkę w kanciaste plamy
-            if (pattern == 2) panel(accentColor, max(bands(y + ax * 0.9, 4.0, 0.3), 1.1 - y));
-            if (pattern == 3) panel(accentColor, bands(y + x, 7.0, 0.35));
-            bool arm = ax > 0.215 || (ax > 0.17 && y > 1.40);
-            if (arm) {
-              // rękaw: góra w drugim kolorze z pasem głównego od karku, spód w głównym, czarny mankiet
-              cloth = accentColor;
-              if (ax > 0.24) sewn(mainColor, y - 1.4475);
-              panel(mainColor, max((abs(n.z) - 0.34) * 0.05, -n.y));
-              seam(max((abs(n.z) - 0.34) * 0.05, -n.y));
-              sewn(mainColor, 0.60 - ax);
-              sewn(dark, 0.655 - ax);
-              // łokieć z ciemną wstawką
-              sewn(guard, max(max(abs(ax - 0.463) - 0.058, abs(y - 1.45) - 0.05), (n.z + 0.25) * 0.05));
-              if (ax > 0.25 && ax < 0.37) print(vec2(1.0, 0.0), vec2(x > 0.0 ? (0.37 - ax) / 0.12 : (ax - 0.25) / 0.12, (y - 1.40) / 0.12), 1.0);
-              shade = 1.0 - 0.45 * smoothstep(0.2, 0.9, -n.y) * smoothstep(0.42, 0.2, ax);
-            } else {
-              float yoke = 1.44 - ax * 0.25;
-              panel(mainColor * 0.7, y - 1.045);
-              seam(y - 1.045);
-              panel(dark, (0.82 - abs(n.x)) * 0.08);
-              sewn(accentColor, abs(y - 1.1375) - 0.0125);
-              sewn(accentColor, yoke - y);
-              // pas z barku schodzi na kark
-              panel(mainColor, max(max((abs(n.z) - 0.34) * 0.05, 0.3 - n.y), 0.07 - ax));
-              sewn(panelColor, max(max(1.153 - y, y - yoke + 0.03), ax - 0.125));
-              float front = step(0.2, n.z), back = step(0.2, -n.z);
-              if (ax < 0.125 && y > 1.15) {
-                print(vec2(0.0, 1.0), vec2(0.5 - x / 0.25, (y - 1.15) / 0.26), back);
-                print(vec2(1.0, 1.0), vec2(0.5 + x / 0.24, (y - 1.15) / 0.24), front);
-              }
-              panel(dark, 1.53 - y);
-              shade = 1.0 - 0.45 * smoothstep(0.5, 0.95, side) * smoothstep(1.2, 1.38, y) - 0.3 * smoothstep(1.49, 1.54, y);
-            }
-            folds = mix(max(joint(y, 1.09, 0.14), 0.25), max(joint(ax, 0.46, 0.17), joint(ax, 0.22, 0.12)), sleeve);
-            mud = 0.07 + 0.06 * step(0.3, n.z);
-          }
-        } else if (part == 2) {
-          // rękawica: ciemne wnętrze dłoni, wstawka na kostkach i mankiet
-          cloth = mainColor * 0.8;
-          panel(accentColor, max(abs(ax - 0.787) - 0.011, (0.35 - n.y) * 0.04));
-          panel(dark, (n.y + 0.15) * 0.04);
-          sewn(accentColor * 0.85, ax - 0.715);
-          mud = 0.16;
-        } else if (part == 3) {
-          // but z grubej skóry, wyżej ochraniacz pleców i paski
-          if (y < 0.42) mud = 0.10 + 0.4 * smoothstep(0.09, -0.03, y);
-        } else if (part == 4) {
-          cloth = vec3(0.035);
-          panel(vec3(0.16), (0.8 - side) * 0.05); // pasek, a na zewnątrz stalowa klamra
-          mud = 0.2;
-        } else if (part == 5) {
-          cloth = vec3(0.24);
-          mud = 0.45;
-        } else {
-          cloth = vec3(0.035);
-          shade = 0.8;
-        }
-        // fałdy układają się w poprzek nogawki i rękawa
-        vec3 along = part == 0 ? mix(vec3(9.0, 24.0, 11.0), vec3(26.0, 10.0, 11.0), sleeve) : vec3(9.0, 26.0, 11.0);
-        // liczone od barku: tam zmienia się kierunek fałd i wzór nie może się rozjechać
-        vec3 from = part == 0 ? vec3(ax - 0.2, y - 1.45, z) : vBind;
-        float crease = abs(gearNoise(from * along + vec3(40.0, 40.0 + z * 9.0, 40.0 + from.y * 6.0)) * 2.0 - 1.0);
-        float weave = gearNoise(vBind * 85.0);
-        float soft = part < 2 ? 1.0 - smoothstep(0.006, 0.02, grain) : 0.0;
-        float relief = (crease * (0.0042 + 0.0062 * folds) - seams * 0.0012) * soft;
-        cloth *= shade * (1.0 + (part < 2 ? (crease - 0.45) * (0.16 + 0.26 * folds) : 0.0)) * (1.0 - 0.55 * seams);
-        // kurz osiada wszędzie po trochu, przyschnięte grudki tylko miejscami
-        float dust = mud * (0.4 + 0.8 * smoothstep(0.55, 0.95, weave * 0.6 + crease * 0.4));
-        vec3 powder = mix(dirt, vec3(dot(dirt, vec3(0.333))), 0.4); // suchy pył jest bledszy niż szlaka na torze
-        diffuseColor.rgb = mix(cloth, powder * (1.25 + 0.4 * weave), dust);`,
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `// fałdy łapią światło: normalna odchylona o nachylenie, jak w mapie wypukłości
-        vec3 across = dFdx(-vViewPosition), down = dFdy(-vViewPosition);
-        vec3 r1 = cross(down, normal), r2 = cross(normal, across);
-        float area = dot(across, r1);
-        normal = normalize(abs(area) * normal - sign(area) * (dFdx(relief) * r1 + dFdy(relief) * r2));`,
-      );
-  };
-  material.customProgramCacheKey = () => 'stroj';
-  return material;
 }
 
 /** Kask, gogle i pasek: nazwy części ze scripts/rider.py, współrzędne od środka kasku (+z przód). */
@@ -404,6 +237,25 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
     aim(lower, end, target);
   };
 
+  /**
+   * W łuku skręcona kierownica odsuwa lewą manetkę dalej, niż sięga ręka. Bark idzie wtedy za nią,
+   * a gdy to za mało, skręca się za nim tułów; ręka zostaje lekko ugięta.
+   */
+  const lend = (s: 'l' | 'r', grip: THREE.Vector3) => {
+    const [upper, lower, hand] = [bone(`upperarm_${s}`), bone(`lowerarm_${s}`), bone(`hand_${s}`)];
+    const arm = 0.975 * (worldPos(upper).distanceTo(worldPos(lower)) + worldPos(lower).distanceTo(worldPos(hand)));
+    for (const [name, share, limit] of LEND) {
+      const joint = bone(name === 'clavicle' ? `clavicle_${s}` : name);
+      const shoulder = worldPos(upper);
+      const way = grip.clone().sub(shoulder);
+      const lack = way.length() - arm;
+      if (lack <= 0) return;
+      const axis = shoulder.sub(worldPos(joint)).cross(way.normalize()); // długość: o ile bark zbliża się na radian
+      const angle = Math.min(limit, (share * lack) / axis.length());
+      turn(joint, new THREE.Quaternion().setFromAxisAngle(axis.normalize(), angle));
+    }
+  };
+
   /** Dłoń zamyka się na manetce: knykcie do przodu, palce zgięte, kciuk od spodu. */
   const hold = (s: 'l' | 'r', z: number, grips: THREE.Object3D) => {
     const frame = grips.getWorldQuaternion(new THREE.Quaternion());
@@ -540,6 +392,9 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
         angles.forEach((angle, i) => q.premultiply(spin.setFromAxisAngle(axes[i]!, angle)));
         turn(bone(name), q);
       }
+      const grip = (z: number) => grips.localToWorld(new THREE.Vector3(GRIP.x, GRIP.y, GRIP.z * z).sub(origin));
+      lend('l', grip(-1));
+      lend('r', grip(1));
       // kask trzyma się blisko pionu, z lekkim przechyłem w łuk, i patrzy tam, gdzie zawodnik jedzie
       helmet.rotation.set(0.68 * tilt + 0.3 * sway - 0.5 * roll, gaze, -0.12);
       const facing = frame.clone().multiply(helmet.quaternion).multiply(headRest);
@@ -575,11 +430,10 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
         if (out > 0) toe.lerp(new THREE.Vector3(1, -0.28, -0.12).applyQuaternion(heading), out);
         if (trail) toe.lerp(dir(0.25, -1, 0), 0.8 * trail.k);
         aim(bone(`foot_${s}`), bone(`ball_${s}`), worldPos(bone(`foot_${s}`)).add(toe));
-        const grip = grips.localToWorld(new THREE.Vector3(GRIP.x, GRIP.y, GRIP.z * z).sub(origin));
         const bend = dir(-0.3, -0.4, z * (1 + 0.4 * t + 0.8 * crouch));
         // prawy łokieć wychodzi w łuku w bok, na wysokość barku: poziomo względem toru, nie motocykla
         if (s === 'r') bend.lerp(new THREE.Vector3(-0.3, 0.4 * elbow - 0.85, 1.2).applyQuaternion(heading), t);
-        reach(`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, grip, bend);
+        reach(`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`, grip(z), bend);
         hold(s, z, grips);
       }
       // środek kasku leży wzdłuż osi głowy, więc przy przechyle głowa z niego nie ucieka

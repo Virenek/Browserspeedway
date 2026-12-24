@@ -148,7 +148,7 @@ a gra pokazuje ich obrazy zwrócone do kamery (`src/render/trees.ts`). Dalsze rz
 ale robione z modelu kibica przy starcie gry (`src/render/crowd.ts`). Bandę i tablice maluje `src/render/fence.ts`.
 
 `public/models/kit.glb` to strój i kask jeźdźca: `scripts/rider.py` buduje je w Blenderze na szkielecie
-z `rider.glb`, a barwy każdego zawodnika nakłada gra (`src/render/rider.ts`).
+z `rider.glb`, a barwy, szwy i nadruki każdego zawodnika nakłada gra (`src/render/suit.ts`).
 
 Cień motocykla z zawodnikiem na średniej i wysokiej jakości daje mapa cieni (`src/render/light.ts`),
 a na niskiej jego sylwetka rysowana na torze (`src/render/groundShadow.ts`).

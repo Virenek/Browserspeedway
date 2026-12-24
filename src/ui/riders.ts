@@ -1,6 +1,6 @@
 export type Pattern = 'sleeves' | 'halves' | 'chevron' | 'stripes';
 
-/** Kewlar i motocykl należą do zawodnika; pole w biegu (`color`) widać tylko na kasku. */
+/** Kewlar i motocykl należą do zawodnika; kolor pola w biegu (`color`) mają kask i plastron. */
 export interface Suit {
   main: string;
   accent: string;
