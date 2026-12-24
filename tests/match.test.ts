@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Lobby } from '../src/online/lobby';
 import { createMatch, type StartMsg } from '../src/online/match';
+import { HEARTBEAT } from '../src/online/rollback';
 import { raceConfig } from '../src/sim/version';
 
 const cfg = raceConfig('classic', 1);
@@ -40,8 +41,7 @@ describe('mecz online', () => {
     run(host, 700);
     expect(host.session.step).toBeGreaterThan(before + 500); // pojechał dalej
     asleep[1] = false;
-    run(guest, 1); // obudzony wysyła paczkę, gospodarz powtarza, że wypadł
-    for (let i = 0; i < 10; i++) run(guest, 1);
+    run(guest, HEARTBEAT + 1); // obudzony wysyła paczkę, gospodarz powtarza, że wypadł
     expect(guest.watch()).toBe('dropped');
   });
 

@@ -1,4 +1,4 @@
-import { ENABLED } from '../account/config';
+import { ONLINE } from '../online/config';
 import type { Command } from '../input/keyboard';
 import { standings } from '../sim/sim';
 import type { State } from '../sim/types';
@@ -49,7 +49,7 @@ export function createScreens(
   /** Kafelek: dwa pierwsze to ekrany menu, dwa następne mają własne okna. Na telefonie drugi to Turniej. */
   const enterTile = (tile: number) => {
     pickTile(tile);
-    if (menu.tile === 2) return ENABLED ? open.online() : undefined;
+    if (menu.tile === 2) return ONLINE ? open.online() : undefined;
     if (menu.tile === 3) return menu.account === undefined ? undefined : open.profile();
     menu.view = menu.tile === 1 && !phone ? 'duo' : 'solo';
     if (phone) menu.format = menu.tile;

@@ -1,4 +1,4 @@
-import { ENABLED } from '../account/config';
+import { ONLINE } from '../online/config';
 import { TRACKS } from '../sim/tracks';
 import { escape } from './escape';
 import { LEVELS } from './riders';
@@ -83,7 +83,7 @@ const seg = (label: string, key: string, names: string[], chosen: number) =>
 function tile(v: MenuView, i: number) {
   const t = (v.phone ? PHONE_TILES : TILES)[i]!;
   // Online i Profil potrzebują serwera
-  const off = i === 2 ? !ENABLED : i === 3 && v.account === undefined;
+  const off = i === 2 ? !ONLINE : i === 3 && v.account === undefined;
   const desc = i === 3 && v.account ? `Zalogowany: ${escape(v.account)}` : t.desc;
   return `<button class="gate gate${i + 1}${i === v.tile ? ' on' : ''}" data-tile="${i}"${off ? ' disabled' : ''}>
     <span class="no">${i + 1}</span>

@@ -166,17 +166,31 @@ npm run models:fan    # po models:rider, z gotowego rider.glb
 ```
 
 ## Pokoje online
-Kafelek Online działa bez logowania, jeśli jest `.env` z Supabase. Lobby to Supabase Realtime
-(Presence na kanale `zuzel:KOD`), bez tabel i migracji. Kod ma 5 znaków bez I, L, O, 0, 1. Gospodarz ustawia tor,
-poziom botów i liczbę pól (2–4); jego ustawienia są w jego danych Presence, więc dołączający je widzą.
-Logika w `src/online/room.ts`, sieć w `src/online/lobby.ts`, ekrany w `src/ui/room.ts`.
-Pokój może być prywatny (tylko kod) albo publiczny: publiczny ogłasza się na kanale `zuzel:publiczne`, a ekran Online pokazuje te z wolnymi miejscami.
+Kafelek Online działa bez logowania i bez Supabase. Pokoje obsługuje własny przekaźnik na Cloudflare
+(`relay/worker.ts`, Durable Objects: jeden obiekt na pokój i jeden z listą publicznych); jego adres to `VITE_RELAY_URL`.
+Kod pokoju ma 5 znaków bez I, L, O, 0, 1. Gospodarz ustawia tor, poziom botów i liczbę pól (2–4); jego ustawienia
+idą razem z jego danymi, więc dołączający je widzą. Logika w `src/online/room.ts`, protokół w `src/online/wire.ts`,
+sieć w `src/online/link.ts` i `src/online/lobby.ts`, ekrany w `src/ui/room.ts`.
+Pokój może być prywatny (tylko kod) albo publiczny: ekran Online pokazuje publiczne z wolnymi miejscami.
+
+Przekaźnik wdraża się osobno od gry. Gdy zmienia się protokół, najpierw przekaźnik, potem gra:
+
+```powershell
+npm run relay         # na tym komputerze, port 8787; łączy się z nim npm run dev
+npx wrangler login    # raz, logowanie do Cloudflare
+npm run relay:deploy  # online.speedwaygame.pl
+```
+
+Darmowy limit Cloudflare to 100 tys. żądań dziennie, a 20 wiadomości od graczy liczy się jako jedno żądanie:
+minuta jazdy w czwórkę to ok. 120 żądań, czyli ok. 800 takich biegów dziennie. Po przekroczeniu online staje
+do północy UTC, a reszta gry działa.
+
 W pokoju jest czat (`src/online/chat.ts`): idzie kanałem pokoju i nigdzie nie jest zapisywany.
 Gospodarz klika Start i wszyscy jadą ten sam bieg (2–4 pola, reszta to boty). Rollback: każdy liczy całą symulację u siebie,
 sieć niesie tylko wejścia (gaz i skręt), a gdy przewidywanie rywala się myli, symulacja cofa się i liczy od nowa (`src/online/rollback.ts`).
-Paczki idą kanałem pokoju (Supabase Broadcast, `src/online/match.ts`). Karta w tle liczy bieg dalej (zegar z workera). Kto wyjdzie w trakcie albo przez 5 s nie daje znaku życia, gdy wszyscy na niego czekają (np. uśpiony telefon), jedzie dalej bez gazu; wyjście gospodarza kończy bieg.
+Paczki idą przez pokój na przekaźniku (`src/online/match.ts`). Karta w tle liczy bieg dalej (zegar z workera). Kto wyjdzie w trakcie albo przez 5 s nie daje znaku życia, gdy wszyscy na niego czekają (np. uśpiony telefon), jedzie dalej bez gazu; wyjście gospodarza kończy bieg.
 
 Mecz drużynowy: gospodarz wybiera w pokoju tryb, a drużyny 2 na 2 jadą 4 biegi (punkty 3-2-1-0, boty na wolnych
 polach; gospodarz zamienia miejsca przed pierwszym biegiem i przed rewanżem). Zasady i składy
 w `src/online/teams.ts`.
-Falstart powtarza start (decyduje gospodarz). WebRTC jako szybsze łącze jest w planie.
+Falstart powtarza start (decyduje gospodarz).
