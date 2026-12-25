@@ -2,6 +2,7 @@ import { atan2, cos, hypot, sin } from './dmath';
 import { isOut, shake } from './bike';
 import type { Config } from './config';
 import { clamp, wrapAngle } from './math';
+import { noteContact } from './referee';
 import type { Bike } from './types';
 
 /** Najbliższe sobie punkty na osiach dwóch motocykli: wektor od a do b. */
@@ -43,8 +44,11 @@ export function collide(bikes: Bike[], cfg: Config) {
       a.y -= ny * push;
       b.x += nx * push;
       b.y += ny * push;
-      a.pushed = b.pushed = cfg.rules.pushedExcuse;
       const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+      // kontakt usprawiedliwia wyjazd za linię, ale nie temu, kto go zawinił
+      const fault = noteContact(bikes, i, j, closing, cfg);
+      if (fault !== i) a.pushed = cfg.rules.pushedExcuse;
+      if (fault !== j) b.pushed = cfg.rules.pushedExcuse;
       if (closing <= 0) continue;
       const impulse = ((1 + k.restitution) * closing) / 2;
       const rear = a.distance < b.distance ? a : b;

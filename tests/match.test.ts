@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Lobby } from '../src/online/lobby';
-import { createMatch, type StartMsg } from '../src/online/match';
+import { createMatch, makeRerun, type StartMsg } from '../src/online/match';
 import { HEARTBEAT } from '../src/online/rollback';
 import { raceConfig } from '../src/sim/version';
+import { foul, spread } from './riding';
 
 const cfg = raceConfig('classic', 1);
 const IDLE = { throttle: 0, steer: 0 };
@@ -53,5 +54,35 @@ describe('mecz online', () => {
       guest.tick(IDLE);
       expect(guest.watch()).toBeNull();
     }
+  });
+});
+
+describe('powtórka online', () => {
+  const lobbyOf = (...ids: string[]) => ({ state: { me: 'a', members: ids.map((id) => ({ id })) }, send: () => {}, onMessage: () => () => {} }) as unknown as Lobby;
+  /** Gość zajechał drogę gospodarzowi i sędzia przerwał bieg. */
+  const stopped = () => {
+    const { host } = rooms();
+    foul(spread(host.session.state));
+    for (let i = 0; i < 400; i++) (host.session.receive({ run: 1, p: 1, upTo: 400, ch: [] }), host.tick({ throttle: 1, steer: 0 }));
+    expect(host.session.state.phase).toBe('stopped');
+    return host.session.state;
+  };
+
+  it('ma te same pola i obsadę, bez winnego, ale winny ogląda', () => {
+    const next = makeRerun(lobbyOf('a', 'b'), msg, stopped(), 2, 77);
+    expect(next).toMatchObject({ run: 2, seed: 77, slots: msg.slots, max: 4 });
+    const first = rooms().host.session.state;
+    const again = createMatch(lobbyOf('a', 'b'), next, cfg)!.session.state;
+    expect(again.bikes[1]!.absent).toBe(true);
+    for (const i of [0, 2, 3]) expect(again.bikes[i]!.y).toBe(first.bikes[i]!.y);
+    // druga powtórka też trzyma pola z pierwszego podejścia
+    const third = createMatch(lobbyOf('a', 'b'), makeRerun(lobbyOf('a', 'b'), next, again, 3, 78), cfg)!.session.state;
+    for (const i of [0, 2, 3]) expect(third.bikes[i]!.y).toBe(first.bikes[i]!.y);
+    expect(third.bikes[1]!.absent).toBe(true);
+  });
+
+  it('kto wyszedł z pokoju, nie zostaje pod taśmą', () => {
+    const state = rooms().host.session.state;
+    expect(makeRerun(lobbyOf('a'), msg, state, 2, 77).referee!.out).toEqual([{ bike: 1, as: 'gone' }]);
   });
 });

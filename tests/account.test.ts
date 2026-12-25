@@ -70,7 +70,7 @@ describe('profil', () => {
 });
 
 describe('kafelek Profil', () => {
-  const view = { view: 'home' as const, tile: 0, format: 0, levels: [1, 1], muted: false, help: false };
+  const view = { view: 'home' as const, tile: 0, format: 0, levels: [1, 1], muted: false, help: false as const };
   const profileTile = (html: string) => html.match(/<button[^>]*data-tile="3"[^>]*>/)![0];
   it('jest wyłączony bez konfiguracji, a nick jest tekstem', () => {
     expect(profileTile(menuHtml(view))).toContain('disabled');

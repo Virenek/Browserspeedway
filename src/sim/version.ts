@@ -2,7 +2,7 @@ import { defaultConfig, type Config } from './config';
 import { TRACKS, type Venue } from './tracks';
 
 /** Podbij po każdej zmianie kodu, która zmienia wynik biegu (pilnuje tego tests/golden.test.ts). */
-export const SIM_VERSION = 1;
+export const SIM_VERSION = 2;
 
 /** Konfiguracja, na której jedzie się biegi rankingowe. */
 export function raceConfig(venue: Venue, level: number): Config {

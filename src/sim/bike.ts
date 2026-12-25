@@ -10,12 +10,13 @@ export function createBike(x: number, y: number, heading: number): Bike {
   return {
     x, y, vx: 0, vy: 0, heading, yawRate: 0, turn: 0,
     throttle: 0, slip: 0, lean: 0, overSlip: 0, fallen: false, grip: 1, wobble: 0, shake: 0, hitFence: false, scrape: 0, pushed: 0, excluded: false,
+    lane: 0, absent: false, placed: null, contact: null, contactLeft: 0,
     nextGate: 1, lapTimes: [], finishTime: null, distance: 0,
   };
 }
 
-/** Poza biegiem: leży albo został wykluczony. */
-export const isOut = (b: Bike) => b.fallen || b.excluded;
+/** Poza biegiem: leży, został wykluczony albo nie jedzie w powtórce. */
+export const isOut = (b: Bike) => b.fallen || b.excluded || b.absent;
 
 /** Czy oba koła są za białą linią. */
 export function insideLine(b: Bike, cfg: Config): boolean {
@@ -63,6 +64,7 @@ export function stepBike(b: Bike, input: Input, cfg: Config, dt: number) {
   b.wobble = Math.max(0, b.wobble - dt);
   b.scrape = Math.max(0, b.scrape - dt);
   b.pushed = Math.max(0, b.pushed - dt);
+  b.contactLeft = Math.max(0, b.contactLeft - dt);
   updateTurn(b, input, cfg, dt);
   if (b.hitFence && b.wobble > 0) {
     // po uderzeniu w bandę prędkość spada przez cały czas zachwiania, tym mocniej, im silniejsze

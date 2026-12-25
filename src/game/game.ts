@@ -14,26 +14,28 @@ import {
   type Heat,
   type Result,
   type Tournament,
+  interrupt,
   useRerun,
 } from '../competition/tournament';
 import { createKeyboard, type Command } from '../input/keyboard';
-import { createMatch, makeStart, type Match, type StartMsg } from '../online/match';
+import { createMatch, makeRerun, makeStart, type Match, type StartMsg } from '../online/match';
 import { isOver } from '../online/teams';
 import { isOut } from '../sim/bike';
 import { CHOICES, loadChoice, saveChoice } from '../render/quality';
 import { createView } from '../render/scene';
 import { defaultConfig } from '../sim/config';
 import { createRecorder, type Recorder } from '../sim/replay';
-import { inFirstBend } from '../sim/rules';
+import { firstRun, rerunOf } from '../sim/referee';
 import { DT } from '../sim/sim';
 import { selectTrack } from '../sim/tracks';
-import type { State } from '../sim/types';
+import type { Incident, Referee, State } from '../sim/types';
 import { createAccountDialog } from '../ui/account';
 import { rotated } from '../ui/device';
 import { createHud } from '../ui/hud';
 import { createRoomDialog, matchAfter, onlineResultsHtml } from '../ui/room';
 import { RIDERS, type Look } from '../ui/riders';
 import { createScreens } from '../ui/screens';
+import { stopText } from '../ui/verdict';
 import { createTouch } from '../ui/touch';
 import { computingHtml, heatHtml, tournamentHtml } from '../ui/tournament';
 
@@ -68,8 +70,8 @@ export function startGame() {
   let lineup = seed; // pola startowe i rywale: zmieniają się dopiero w nowym biegu
   let track = 0; // indeks w TRACKS
   let waited = 0; // czas w fazie, po której gra sama przechodzi dalej
-  /** upadek, po którym bieg staje: 'bend' w pierwszym łuku (kogokolwiek), 'own' własny w dalszej części */
-  let halt: 'bend' | 'own' | null = null;
+  /** po czym bieg staje: 'referee' decyzja sędziego, 'own' własny upadek, po którym można jechać od nowa */
+  let halt: 'referee' | 'own' | null = null;
   let halted = 0; // s od tego upadku
 
   let tour: Tournament | null = null;
@@ -77,13 +79,14 @@ export function startGame() {
   let current: { heat: Heat; setup: Setup } | null = null;
   let worker: Worker | null = null; // liczy bieg bez gracza
 
-  const restart = () => {
+  /** `referee`: powtórka tego samego biegu na zasadach sędziego; bez tego bieg jest nowy. W turnieju pamięta je turniej. */
+  const restart = (referee: Referee = firstRun()) => {
     seed = (seed + 1) | 0;
     if (tour && current) {
       current.setup = setupHeat(tour, current.heat, cfg);
       recorder = createRecorder(cfg, current.setup.seed, current.setup.options);
       current.setup.state = recorder.state;
-    } else recorder = createRecorder(cfg, seed, { lineup, players });
+    } else recorder = createRecorder(cfg, seed, { lineup, players, referee });
     state = recorder.state;
     prev = structuredClone(state);
     waited = 0;
@@ -107,14 +110,15 @@ export function startGame() {
     else if (next === 'results') showResults();
     else if (next === 'stopped') {
       prev = structuredClone(state);
-      screens.stopped(halt === 'bend' ? 'bend' : tour ? 'tournament' : 'own');
+      const name = (i: number) => (i === 0 && players === 1 ? 'Ty' : (current?.setup.cast ?? RIDERS)[i]!.name);
+      screens.stopped(state.stop ? { verdict: stopText(state.stop.incident, name) } : tour ? 'tournament' : 'own');
     }
     else if (next === 'heat') screens.hide();
   };
 
   const showResults = () => {
     if (online) return screens.page(
-      onlineResultsHtml(online.session.state, online.msg.slots.map((s) => s.nick), online.me, online.isHost, online.msg.team),
+      onlineResultsHtml(online.session.result, online.msg.slots.map((s) => s.nick), online.me, online.isHost, online.msg.team),
     );
     if (!tour || !current) return screens.results(state, players);
     showHeat(heatResult(current.setup, current.heat));
@@ -214,17 +218,16 @@ export function startGame() {
     enter('results');
   };
 
-  /** Czy po tym kroku bieg ma stanąć. Turniejowa powtórka jest jedna, chyba że to pierwszy łuk. */
+  /** Czy bieg ma stanąć. Własny upadek w turnieju można powtórzyć raz; po faulu i wykluczeniu nie ma czego powtarzać. */
   const haltAfterStep = () => {
-    if (state.bikes.some((b, i) => b.fallen && !prev.bikes[i]!.fallen && inFirstBend(cfg, b))) return 'bend';
-    if (halt) return halt;
+    if (state.stop) return state.phase === 'stopped' ? 'referee' : null;
     const mine = state.bikes.slice(0, players);
-    const down = mine.some((b) => b.fallen) && mine.every((b) => isOut(b) || b.finishTime !== null);
+    const down = mine.some((b) => b.fallen && !b.excluded && !b.absent && b.placed === null) && mine.every((b) => isOut(b) || b.finishTime !== null);
     return down && !tour?.rerunUsed ? 'own' : null;
   };
 
   const repeat = () => {
-    restart();
+    restart(rerunOf(state));
     enter('heat');
   };
 
@@ -263,15 +266,19 @@ export function startGame() {
     noticeUntil = performance.now() + ms;
   };
   /** Stan w kolejności widoku: kamera, HUD i dźwięk zawsze śledzą motocykl pierwszy. */
-  const seen = (s: State): State =>
-    online
-      ? {
-          ...s,
-          bikes: order.map((i) => s.bikes[i]!),
-          drivers: order.map((i) => s.drivers[i]!),
-          offender: s.offender === null ? null : order.indexOf(s.offender),
-        }
-      : s;
+  const seen = (s: State): State => {
+    if (!online) return s;
+    const at = (i: number | null) => (i === null ? null : order.indexOf(i));
+    const ruling = (i: Incident): Incident => ({ ...i, rider: at(i.rider)!, by: at(i.by) });
+    return {
+      ...s,
+      bikes: order.map((i) => s.bikes[i]!),
+      drivers: order.map((i) => s.drivers[i]!),
+      offender: at(s.offender),
+      incidents: s.incidents.map(ruling),
+      stop: s.stop && { ...s.stop, incident: ruling(s.stop.incident) },
+    };
+  };
 
   const startOnline = (msg: StartMsg) => {
     const lobby = rooms.lobby();
@@ -305,11 +312,12 @@ export function startGame() {
     enter('heat');
   };
 
-  /** Gospodarz: nowy bieg w tym samym pokoju (także po falstarcie). */
-  function hostStart() {
+  /** Gospodarz: nowy bieg w tym samym pokoju albo powtórka tego, który przerwał falstart lub sędzia. */
+  function hostStart(again = false) {
     const lobby = rooms.lobby();
     if (!lobby) return;
-    const msg = makeStart(lobby, runNo + 1, Date.now() | 0);
+    const next = Date.now() | 0;
+    const msg = again && online ? makeRerun(lobby, online.msg, online.session.state, runNo + 1, next) : makeStart(lobby, runNo + 1, next);
     lobby.send(msg);
     startOnline(msg);
   }
@@ -351,16 +359,17 @@ export function startGame() {
     const gone = m.watch();
     if (gone === 'hostGone') return leaveOnline('Gospodarz wyszedł. Wyścig przerwany.');
     if (gone === 'dropped') return backToRoom('Brak łączności. Bieg pojechał bez Ciebie.');
+    s.conclude(20); // gdy nikt z ludzi już nie jedzie, nie czekamy na boty
     if (!s.confirmed()) {
       waited = 0;
       return;
     }
-    if (s.state.phase === 'finished' && mode === 'heat' && (waited += DT) > RESULTS_DELAY) {
+    if (s.result.phase === 'finished' && mode === 'heat' && (waited += DT) > RESULTS_DELAY) {
       // wynik meczu trzyma gospodarz w ustawieniach pokoju
-      if (m.isHost && m.msg.team) rooms.lobby()?.configure({ match: matchAfter(s.state, m.msg.team) });
+      if (m.isHost && m.msg.team) rooms.lobby()?.configure({ match: matchAfter(s.result, m.msg.team) });
       enter('results');
     }
-    else if ((s.state.phase === 'falseStart' || s.broken()) && (waited += DT) > FALSE_START_PAUSE && m.isHost) hostStart();
+    else if ((s.state.phase === 'falseStart' || s.state.phase === 'stopped') && (waited += DT) > FALSE_START_PAUSE && m.isHost) hostStart(true);
   };
 
   function command(c: Command) {
@@ -370,7 +379,7 @@ export function startGame() {
       if (mode !== 'results' || (c !== 'go' && c !== 'reset')) return;
       const { msg, isHost } = online;
       screens.hide();
-      if (c === 'go' && isHost && msg.team && !isOver(matchAfter(online.session.state, msg.team))) hostStart();
+      if (c === 'go' && isHost && msg.team && !isOver(matchAfter(online.session.result, msg.team))) hostStart();
       else rooms.show();
       return;
     }
@@ -397,7 +406,7 @@ export function startGame() {
     if (c === 'menu') {
       if (mode === 'menu') return screens.back();
       // w turnieju rozstrzygniętego wyniku nie kasuje się wyjściem: Esc najpierw go zapisuje i pokazuje
-      if (tour && halt !== 'bend' && (mode === 'heat' || mode === 'stopped')) {
+      if (tour && !state.stop && (mode === 'heat' || mode === 'stopped')) {
         const me = state.bikes[0]!;
         if (state.phase === 'finished' || (state.phase === 'racing' && (isOut(me) || me.finishTime !== null))) return finishNow();
       }
@@ -430,6 +439,7 @@ export function startGame() {
       restart();
       return enter('heat');
     }
+    if (state.stop) return;
     if (halt) return enter('stopped'); // Enter nie przeskakuje planszy
     const done = state.bikes.slice(0, players).every((b) => isOut(b) || b.finishTime !== null);
     if (state.phase === 'finished' || (state.phase === 'racing' && done)) finishNow();
@@ -471,7 +481,7 @@ export function startGame() {
         lobby.onMessage((m) => {
           if (m?.t === 'start') startOnline(m as StartMsg);
         }),
-      onStart: hostStart,
+      onStart: () => hostStart(),
       onLeave: () => {
         if (online) leaveOnline();
       },
@@ -498,6 +508,8 @@ export function startGame() {
     });
   // zrzuty i pomiar płynności: scripts/zrzuty.mjs
   if (import.meta.env.DEV) Object.assign(window, { grafika: view.debug });
+  // stan biegu do sprawdzania w konsoli, np. decyzji sędziego
+  if (import.meta.env.DEV) Object.assign(window, { stanBiegu: () => state });
   // podgląd zapisu przejazdu w konsoli
   if (import.meta.env.DEV) Object.assign(window, { zapisPrzejazdu: () => recorder.record() });
   restart();
@@ -532,11 +544,16 @@ export function startGame() {
         saveTournament(tour);
         hud.cast(current!.setup.cast, tour.falseStarts > 1 ? 'Wykluczenie' : WARNING);
       }
+      // także decyzji sędziego nie cofa wyjście z gry
+      if (tour && state.stop && !prev.stop) {
+        interrupt(tour, state.stop.rerun);
+        saveTournament(tour);
+      }
       if (state.phase === 'falseStart' && (waited += DT) > FALSE_START_PAUSE) {
         if (tour && tour.falseStarts > 1) excludePlayer();
-        else restart();
+        else restart(rerunOf(state));
       } else if (mode === 'heat' && (halt = haltAfterStep())) {
-        if ((halted += DT) > STOP_DELAY) enter('stopped');
+        if (halt === 'referee' || (halted += DT) > STOP_DELAY) enter('stopped');
       } else if (mode === 'heat' && state.phase === 'finished' && (waited += DT) > RESULTS_DELAY) enter('results');
     }
     if (online) state = online.session.state; // rollback może podmienić obiekt stanu
@@ -555,9 +572,8 @@ export function startGame() {
     else if (performance.now() > noticeUntil) notice('');
     // online po upadku oglądamy resztę wyścigu; chwila zwłoki, żeby zobaczyć sam upadek
     const mine = seen(state).bikes[0]!;
-    const broken = online?.session.broken();
-    outFor = online && mode === 'heat' && isOut(mine) && !broken ? outFor + dt : 0;
-    view.watch(outFor > WATCH_DELAY);
+    outFor = online && mode === 'heat' && isOut(mine) && !state.stop ? outFor + dt : 0;
+    view.watch(outFor > WATCH_DELAY || (outFor > 0 && mine.absent)); // kto nie jedzie w powtórce, ogląda ją od początku
     const views = mode === 'menu' ? 1 : players;
     view.draw(seen(prev), seen(state), pending / DT, dt, views);
     // po biegu (tabela wyników) zostaje stadion, w menu i między biegami turnieju jest cisza
@@ -565,7 +581,7 @@ export function startGame() {
     if (mode === 'heat') hud.update(seen(state), cfg);
     const me = seen(state).bikes[0]!;
     const done = state.phase === 'finished' || isOut(me) || me.finishTime !== null;
-    touch.update({ show: mode === 'heat' && players === 1, online: !!online, done, results: done && !online && !halt });
+    touch.update({ show: mode === 'heat' && players === 1, online: !!online, done, results: done && !online && !halt && !state.stop });
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createRollback, MAX_AHEAD, type Packet } from '../src/online/rollback';
-import { createState, DT, step } from '../src/sim/sim';
-import type { Input } from '../src/sim/types';
+import { createRollback, MAX_AHEAD, type Packet, type Rollback } from '../src/online/rollback';
+import { rerunOf } from '../src/sim/referee';
+import { createState, DT, standings, step, type Options } from '../src/sim/sim';
+import type { Input, State } from '../src/sim/types';
 import { raceConfig } from '../src/sim/version';
+import { foul, put, spread, wreck } from './riding';
 
 const cfg = raceConfig('classic', 1);
 const SEED = 5;
@@ -126,25 +128,69 @@ describe('rollback', () => {
   });
 });
 
-describe('upadek w pierwszym łuku online', () => {
-  it('zatrzymuje obie strony na tym samym, potwierdzonym stanie, mimo opóźnienia', () => {
-    const peers = [0, 1].map((me) => createRollback({ cfg, seed: SEED, options: OPTIONS, me, bendRerun: true }));
+describe('sędzia online', () => {
+  const REFEREE = { full: true, out: [] };
+  /** Dwie sesje z tym samym ustawieniem na torze, połączone łączem z opóźnieniem. */
+  const ride = (options: Options, setup: (s: State) => void, until: (peers: Rollback[]) => boolean) => {
+    const peers = [0, 1].map((me) => createRollback({ cfg, seed: SEED, options, me }));
+    for (const peer of peers) setup(spread(peer.state));
     const wires: { to: number; at: number; pkt: Packet }[] = [];
-    for (let t = 0; t < 1500; t++) {
+    for (let t = 0; t < 4000 && !until(peers); t++) {
       peers.forEach((peer, me) => {
         while (wires.some((w) => w.to === me && w.at <= t)) peer.receive(wires.splice(wires.findIndex((w) => w.to === me && w.at <= t), 1)[0]!.pkt);
-        // obaj jadą prosto, więc wpadają w bandę w pierwszym łuku
-        peer.advance({ throttle: peer.state.phase === 'racing' ? 1 : 0, steer: 0 });
+        peer.advance({ throttle: 1, steer: 0 });
+        peer.conclude(20);
         const pkt = peer.outgoing(0);
         if (pkt) wires.push({ to: 1 - me, at: t + 15, pkt });
       });
     }
+    return peers;
+  };
+
+  it('zatrzymuje obie strony na tym samym, potwierdzonym stanie, mimo opóźnienia', () => {
+    const peers = ride({ ...OPTIONS, referee: REFEREE }, foul, (p) => p.every((x) => x.confirmed()));
     for (const peer of peers) {
-      expect(peer.broken()).toBe(true);
       expect(peer.confirmed()).toBe(true);
-      expect(peer.state.phase).toBe('racing');
+      expect(peer.state.phase).toBe('stopped');
+      expect(rerunOf(peer.state).out).toEqual([{ bike: 1, as: 'excluded' }]);
     }
     expect(JSON.stringify(peers[0]!.state.bikes)).toBe(JSON.stringify(peers[1]!.state.bikes));
+  });
+
+  it('nie czeka na stojący motocykl gracza, który wyszedł; wynik nie zależy od tego, kiedy przyszła wiadomość', () => {
+    const results = [40, 90].map((heard) => {
+      const peer = createRollback({ cfg, seed: SEED, options: { ...OPTIONS, referee: REFEREE }, me: 0 });
+      spread(peer.state);
+      wreck(peer.state, 0, 0);
+      put(peer.state, 1, { x: 30, offset: 11, v: 0 });
+      peer.receive({ run: 0, p: 1, upTo: 35, ch: [] });
+      for (let t = 0; t < 900 && !peer.concluded(); t++) {
+        if (t === heard) peer.drop(1, 30);
+        peer.advance({ throttle: 1, steer: 0 });
+        peer.conclude(20);
+      }
+      expect(peer.concluded()).toBe(true);
+      expect(peer.confirmed()).toBe(true);
+      expect(peer.result.bikes[1]).toMatchObject({ fallen: false, finishTime: null });
+      return peer.result.bikes.map((b) => b.finishTime);
+    });
+    expect(results[0]![2]).not.toBeNull();
+    expect(results[0]).toEqual(results[1]);
+  });
+
+  it('gdy żaden człowiek już nie jedzie, wynik jest od razu i taki, jak po dojechaniu botów', () => {
+    const crash = (s: State) => (wreck(s, 0, 0), wreck(s, 1, 30));
+    const peers = ride({ ...OPTIONS, referee: REFEREE }, crash, (p) => p.every((x) => x.confirmed()));
+    const full = spread(createState(cfg, SEED, { ...OPTIONS, referee: REFEREE }));
+    crash(full);
+    while (full.phase !== 'finished') step(full, [{ throttle: 1, steer: 0 }, { throttle: 1, steer: 0 }], cfg);
+    for (const peer of peers) {
+      expect(peer.confirmed()).toBe(true);
+      expect(peer.step).toBeLessThan(full.step / 2); // na ekranie bieg jeszcze trwa
+      expect(peer.result.phase).toBe('finished');
+      expect(peer.result.bikes.map((b) => b.finishTime)).toEqual(full.bikes.map((b) => b.finishTime));
+      expect(standings(peer.result)).toEqual(standings(full));
+    }
   });
 });
 

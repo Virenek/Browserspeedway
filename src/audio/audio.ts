@@ -240,7 +240,7 @@ export function createAudio() {
       }
 
       // silniki z gry wchodzą, gdy cichnie nagranie startu
-      const racing = heat && (state.phase === 'racing' || state.phase === 'finished');
+      const racing = heat && (state.phase === 'racing' || state.phase === 'stopped' || state.phase === 'finished');
       const live = racing ? clamp((now - goAt - 1) / 2, 0, 1) : 0;
       state.bikes.forEach((b, i) => engine((voices[i] ??= voice()), b, i, state, ears, live));
     },

@@ -285,7 +285,7 @@ export function createOfficials(cfg: Config, light: boolean, shade: StadiumShade
         disc.rotation.y = Math.PI / 2;
       }
 
-      const down = state.bikes.some((b) => b.fallen) && state.phase !== 'ready' && state.phase !== 'set';
+      const down = state.bikes.some((b) => b.fallen && !b.absent) && state.phase !== 'ready' && state.phase !== 'set';
       lights.forEach((light, i) => {
         const on = down && Math.floor(time * 6) % 2 === i;
         light.material.emissive.set(on ? 0x2060ff : 0x000000);

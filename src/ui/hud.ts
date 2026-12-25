@@ -2,12 +2,12 @@ import { isOut } from '../sim/bike';
 import type { Config } from '../sim/config';
 import { lapsDone } from '../sim/laps';
 import { rad } from '../sim/math';
-import { inFirstBend } from '../sim/rules';
 import { raceTime, standings } from '../sim/sim';
 import type { State } from '../sim/types';
 import { createDial } from './dial';
 import { chasers, createGaps } from './gaps';
 import { dot, RIDERS, type Look } from './riders';
+import { outText, stopText } from './verdict';
 
 const PANE = `<div class="box stats"></div><ol class="box order"></ol><div class="dial"></div>
 <div class="msg"></div><div class="radar"></div><div class="gauge"><i></i></div>`;
@@ -95,13 +95,14 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
   /** ▲ rywal przede mną, ▼ za mną */
   function gapText(state: State, i: number): string {
     if (i === me) return '';
-    if (state.bikes[i]!.fallen) return '✕';
     if (state.bikes[i]!.excluded) return 'W';
+    if (state.bikes[i]!.fallen) return '✕';
+    if (state.bikes[i]!.absent) return '–';
     const gap = gaps.to(state, i, me);
     return gap === null ? '' : `${gap >= 0 ? '▲' : '▼'} ${Math.abs(gap).toFixed(1)} s`;
   }
 
-  function message(state: State, cfg: Config): string {
+  function message(state: State): string {
     const b = state.bikes[me]!;
     // wyniki od razu dopiero wtedy, gdy żaden gracz już nie jedzie
     const allDone = state.bikes.slice(0, players).every((o) => isOut(o) || o.finishTime !== null);
@@ -109,14 +110,14 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
     const skip = allDone && !touching() && !heat.online ? '\nEnter: wyniki · R: od nowa' : '';
     // online po swoim upadku ogląda się resztę; C przełącza kamerę
     const watch = `\nCzekamy na resztę${touching() ? '' : ' · C: kamera'}`;
-    if (state.phase === 'falseStart') {
-      const who = state.offender === me ? 'Ty' : heat.cast[state.offender!]!.name;
-      return `Falstart: ${who}\n${heat.falseStart}`;
-    }
+    const name = (i: number) => (i === me ? 'Ty' : heat.cast[i]!.name);
+    if (state.phase === 'falseStart') return `Falstart: ${name(state.offender!)}\n${heat.falseStart}`;
+    if (state.stop) return stopText(state.stop.incident, name);
     if (state.phase === 'finished') return b.finishTime !== null ? 'Meta!' : 'Koniec biegu';
+    const ruled = outText(me, b, state.incidents, name);
+    if (ruled) return `${ruled}${heat.online ? (touching() ? '' : '\nC: kamera') : skip}`;
     if (heat.online) {
-      // online nie ma Enter ani R w trakcie biegu: pierwszy łuk powtarza gospodarz, dalej bieg trwa
-      if (state.bikes.some((o) => o.fallen && inFirstBend(cfg, o))) return 'Bieg przerwany\nUpadek w pierwszym łuku, powtórka';
+      // online nie ma Enter ani R w trakcie biegu: powtórkę po decyzji sędziego zaczyna gospodarz
       if (b.excluded) return `Wykluczenie!\nPrzekroczona wewnętrzna linia${touching() ? '' : ' · C: kamera'}`;
       if (b.fallen) return `Upadek!${watch}`;
     }
@@ -160,7 +161,7 @@ function createPane(parent: HTMLElement, me: number, players: number, heat: Heat
         .join('');
       if (html !== shownOrder) order.innerHTML = shownOrder = html;
       dial.update(b, state.phase);
-      const text = message(state, cfg);
+      const text = message(state);
       if (text !== shownMsg) board(msg, (shownMsg = text));
       // wskaźnik uślizgu: jak blisko do wywrotki
       const danger = Math.min(1, Math.abs(b.slip) / rad(cfg.fall.slipDeg));

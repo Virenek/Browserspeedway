@@ -32,7 +32,7 @@ tylko wygląd: rozdzielczość, cienie, szprycę, ostrość malowania, gęstoś�
 dobranego do sprzętu (telefon: niski), a gdy w biegu spada płynność, schodzi niżej.
 
 Sędziowie pokazują sygnały według dodatku FIM do wyścigów torowych: kierownik startu flagę żółtą
-z czarnym krzyżem (ostatnie okrążenie), szachownicę (meta), czerwoną po falstarcie i tarczę w kolorze
+z czarnym krzyżem (ostatnie okrążenie), szachownicę (meta), czerwoną po falstarcie i przerwaniu biegu oraz tarczę w kolorze
 kasku wykluczonego; sędziowie na łukach flagi czerwone.
 
 `node scripts/zrzuty.mjs <katalog> <poziom>` (przy włączonym `npm run dev`, wymaga Chrome) robi zrzuty
@@ -51,10 +51,8 @@ także szerokości) to szacunek. Wymiary siedzą w `src/sim/tracks.ts`.
 - **← →** (przytrzymaj) – skręt; im dłużej, tym głębiej. Przeciwna strzałka szybko prostuje
 - **1–3** – poziom trudności (przed startem)
 - **Enter** po upadku lub mecie – od razu wyniki
-- **Upadek w pierwszym łuku** (czyjkolwiek) przerywa bieg i wszyscy jadą od nowa. Po własnym upadku
-  dalej bieg można powtórzyć od razu, a w turnieju tylko raz na cały turniej (Esc nie cofa tam wyniku).
-  Online po upadku w pierwszym łuku
-  gospodarz automatycznie powtarza bieg; dalszych upadków się nie powtarza.
+- **Po własnym upadku** bieg można powtórzyć od razu, a w turnieju tylko raz na cały turniej (Esc nie cofa tam wyniku).
+  Upadek z winy rywala rozstrzyga sędzia (niżej) i tej powtórki nie zużywa.
 - **C** po upadku lub wykluczeniu online – kamera widza: z trybuny albo od przodu (na telefonie przycisk widoku)
 - **R** – od nowa, **Esc** – menu, **P** – panel strojenia (tylko wersja deweloperska)
 
@@ -79,6 +77,19 @@ Klawisze Enter, R, Esc i 1–3 są wspólne.
 ## Zasady
 - **Wewnętrzna linia:** oba koła za białą linią to wykluczenie. Wyjątek: wypchnięcie przez rywala albo ominięcie leżącego.
 - **Banda:** dotknięcie tylko trze i zwalnia, uderzenie chwieje motocyklem i zabiera prędkość, bardzo mocne wywraca.
+
+- **Sędzia** (`src/sim/referee.ts`) działa sam, według dodatków FIM do wyścigów torowych (art. 10.13–10.21).
+  Gracze czytają te zasady w menu pod **Zasady** (`src/ui/rules.ts`); po zmianie sędziego popraw oba opisy:
+  - własny upadek nie przerywa biegu, także w pierwszym łuku;
+  - po upadku z winy rywala bieg staje, a w powtórce z tych samych pól nie jedzie winny ani nikt, kto wypadł wcześniej;
+  - gdy winnego nie widać, powtórka nikogo nie wyklucza, ale jest raz na bieg; potem leżący zachowuje miejsce, które miał;
+  - na ostatnim okrążeniu, i gdy w powtórce nie miałby kto jechać, biegu się nie powtarza: winny odpada, a poszkodowany
+    zachowuje miejsce i punkty.
+- **Kto zawinił:** jadący jeden za drugim – ten z tyłu; jadący obok siebie – ten, kto w ostatniej chwili zjechał w stronę
+  rywala o co najmniej 1 m bardziej (w pierwszym łuku 2 m). Liczy się upadek do 1 s po kontakcie. Najechanie na kogoś, kto
+  jedzie poniżej 60% prędkości najeżdżającego (np. po uderzeniu w bandę), jest bez winy, a popchnięty na kolejnego rywala
+  nie odpowiada za to zderzenie.
+- **Online** wynik jest od razu, gdy żaden człowiek już nie jedzie; resztę biegu botów gra dolicza w tle.
 
 ## HUD
 Przy kolejności: **▲** rywal jest tyle sekund przed Tobą, **▼** tyle za Tobą.
@@ -194,4 +205,5 @@ Paczki idą przez pokój na przekaźniku (`src/online/match.ts`). Karta w tle li
 Mecz drużynowy: gospodarz wybiera w pokoju tryb, a drużyny 2 na 2 jadą 4 biegi (punkty 3-2-1-0, boty na wolnych
 polach; gospodarz zamienia miejsca przed pierwszym biegiem i przed rewanżem). Zasady i składy
 w `src/online/teams.ts`.
-Falstart powtarza start (decyduje gospodarz).
+Falstart i przerwanie biegu przez sędziego: powtórkę zaczyna sama gra gospodarza (`makeRerun` w `src/online/match.ts`),
+a kto wyszedł z pokoju albo odpadł, w niej nie jedzie.

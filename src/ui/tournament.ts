@@ -11,7 +11,7 @@ import {
 import { TRACKS } from '../sim/tracks';
 import { dot, LEVELS, RIDERS } from './riders';
 
-const STATUS = { fallen: 'upadek', excluded: 'wykluczony', unfinished: 'nie ukończył', finished: '' };
+const STATUS = { placed: 'miejsce zaliczone', fallen: 'upadek', excluded: 'wykluczony', unfinished: 'nie ukończył', finished: '' };
 
 const mine = (rider: number) => (rider === PLAYER ? ' class="me"' : '');
 

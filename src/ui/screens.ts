@@ -6,7 +6,9 @@ import { phone } from './device';
 import { TRACKS } from '../sim/tracks';
 import { menuHtml, TILES, type MenuView } from './menu';
 import './menu.css';
+import { escape } from './escape';
 import { dot, RIDERS } from './riders';
+import { outcome } from './verdict';
 
 interface Sound {
   muted(): boolean;
@@ -16,7 +18,6 @@ interface Sound {
 
 const AGAIN = '<button class="main" data-command="reset">Powtórz bieg <span class="key">(Enter)</span></button>';
 const STOPPED = {
-  bend: { title: 'Bieg przerwany', text: 'Upadek w pierwszym łuku. Powtórka w pełnej obsadzie.', buttons: AGAIN },
   own: { title: 'Upadek', text: 'Możesz od razu powtórzyć ten bieg.', buttons: `${AGAIN}<button data-command="results">Zobacz wyniki</button>` },
   tournament: {
     title: 'Upadek',
@@ -80,7 +81,7 @@ export function createScreens(
       drawMenu();
     } else if (data.level !== undefined) onCommand({ level: Number(data.level) });
     else if (data.help !== undefined) {
-      menu.help = !menu.help;
+      menu.help = (data.help || false) as MenuView['help']; // bez wartości: „Zamknij”
       drawMenu();
     } else if (data.sound !== undefined) sound.toggle();
     else if (data.abandon !== undefined) {
@@ -93,6 +94,11 @@ export function createScreens(
     }
   });
   addEventListener('keydown', (e) => {
+    if (inMenu && menu.help && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+      e.preventDefault();
+      root.querySelector('.help .text')?.scrollBy({ top: e.code === 'ArrowUp' ? -80 : 80 });
+      return;
+    }
     if (inMenu && !menu.help && menu.view !== 'home' && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
       e.preventDefault();
       const step = e.code === 'ArrowUp' ? -1 : 1;
@@ -150,10 +156,11 @@ export function createScreens(
       menu.help = false;
       drawMenu();
     },
-    /** Plansza po upadku: pierwszy łuk (powtórka obowiązkowa), własny upadek albo upadek w turnieju. */
-    stopped(kind: keyof typeof STOPPED) {
+    /** Plansza po upadku: własnym, własnym w turnieju albo takim, po którym sędzia przerwał bieg (`verdict`). */
+    stopped(kind: keyof typeof STOPPED | { verdict: string }) {
       inMenu = false;
-      const { title, text, buttons } = STOPPED[kind];
+      const [heading = '', ...lines] = typeof kind === 'object' ? kind.verdict.split('\n').map(escape) : [];
+      const { title, text, buttons } = typeof kind === 'object' ? { title: heading, text: lines.join('<br>'), buttons: AGAIN } : STOPPED[kind];
       show(`<div class="card">
         <h2>${title}</h2>
         <p>${text}</p>
@@ -164,7 +171,7 @@ export function createScreens(
       const rows = standings(state)
         .map((i, place) => {
           const b = state.bikes[i]!;
-          const time = b.finishTime !== null ? `${b.finishTime.toFixed(2)} s` : b.excluded ? 'wykluczony' : b.fallen ? 'upadek' : 'nie ukończył';
+          const time = outcome(b);
           const best = b.lapTimes.length ? `${Math.min(...b.lapTimes).toFixed(2)} s` : '–';
           const who = i >= players ? '' : players === 1 ? ' (Ty)' : i === 0 ? ' (lewy)' : ' (prawy)';
           return `<tr class="${i < players ? 'me' : ''}"><td>${place + 1}</td><td>${dot(RIDERS[i]!.color)}${RIDERS[i]!.name}${who}</td><td>${time}</td><td>${best}</td></tr>`;

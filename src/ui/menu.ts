@@ -2,6 +2,7 @@ import { ONLINE } from '../online/config';
 import { TRACKS } from '../sim/tracks';
 import { escape } from './escape';
 import { LEVELS } from './riders';
+import { RULES } from './rules';
 import { soonHtml } from './soon';
 
 /** Start to cztery kafelki w kolorach kasków. Sam i We dwóch mają własny ekran, reszta otwiera swoje okno. */
@@ -35,7 +36,8 @@ export interface MenuView {
   /** indeks w TRACKS */
   track?: number;
   muted: boolean;
-  help: boolean;
+  /** otwarte okno: sterowanie albo zasady */
+  help: false | 'keys' | 'rules';
   /** indeks w QUALITY */
   quality?: number;
   /** null: gość; nick albo „Konto”; brak pola: konta wyłączone */
@@ -75,6 +77,15 @@ const TOUCH_HELP = `
     </div>
   </div>`;
 
+const rules = (phone?: boolean) => `
+  <div class="help" role="dialog" aria-label="Zasady">
+    <div class="sheet rules">
+      <h2>Zasady</h2>
+      <div class="text">${RULES}</div>
+      <button data-help>Zamknij${phone ? '' : ' (Esc)'}</button>
+    </div>
+  </div>`;
+
 const seg = (label: string, key: string, names: string[], chosen: number) =>
   `<div class="seg seg-${key}" role="group" aria-label="${label}"><span class="label">${label}</span><div>${names
     .map((name, i) => `<button data-${key}="${i}" aria-pressed="${i === chosen}">${name}</button>`)
@@ -97,11 +108,12 @@ function home(v: MenuView) {
   const tools = v.phone
     ? ''
     : `<div class="tools">
-      <button data-help aria-label="Sterowanie" title="Sterowanie">?</button>
+      <button class="wide" data-help="rules">Zasady</button>
+      <button data-help="keys" aria-label="Sterowanie" title="Sterowanie">?</button>
       <button data-sound aria-pressed="${!v.muted}" aria-label="Dźwięk" title="Dźwięk (M)">${v.muted ? '<s>♪</s>' : '♪'}</button>
     </div>`;
   const foot = v.phone
-    ? `<div class="foot">${PRIVACY}<button data-help>? Pomoc</button><button data-sound aria-pressed="${!v.muted}">Dźwięk: ${v.muted ? 'wył.' : 'wł.'}</button></div>`
+    ? `<div class="foot">${PRIVACY}<button data-help="rules">Zasady</button><button data-help="keys">? Pomoc</button><button data-sound aria-pressed="${!v.muted}">Dźwięk: ${v.muted ? 'wył.' : 'wł.'}</button></div>`
     : PRIVACY;
   return `${tools}
     <h1>Żużel</h1>
@@ -137,4 +149,4 @@ function setup(v: MenuView) {
 }
 
 export const menuHtml = (v: MenuView) =>
-  `<div class="menu">${v.view === 'home' ? home(v) : setup(v)}</div>${v.help ? (v.phone ? TOUCH_HELP : HELP) : ''}`;
+  `<div class="menu">${v.view === 'home' ? home(v) : setup(v)}</div>${v.help === 'rules' ? rules(v.phone) : v.help ? (v.phone ? TOUCH_HELP : HELP) : ''}`;
