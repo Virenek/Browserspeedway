@@ -9,13 +9,14 @@ import { buildKerb } from './kerb';
 import type { Profile } from './quality';
 import { ribbon } from './ribbon';
 import { createScenery } from './scenery';
+import type { StadiumShade } from './stadiumShade';
 import { createStartGate } from './startGate';
 import { buildSurface, grassMaterial, grassTexture } from './surface';
 import { concreteTexture, netTexture } from './textures';
 
 const SEGMENTS = 240;
 
-/** Tor i trawa cienie tylko przyjmują; reszta rzuca, poza dalekim tłem i publicznością. */
+/** Tor i trawa cienie tylko przyjmują; reszta rzuca, poza dalekim tłem i publicznością. Wysokie rzeczy przejmie potem stadiumShade.ts. */
 function shadows(root: THREE.Object3D, receivers: THREE.Object3D[], distant: THREE.Object3D[]) {
   const skip = new Set<THREE.Object3D>();
   for (const d of distant) d.traverse((o) => skip.add(o));
@@ -60,7 +61,7 @@ function buildStrip(cfg: Config, group: THREE.Group, lawn: THREE.Texture) {
   return { ground: [verge, path], net: mesh };
 }
 
-export function buildTrack(cfg: Config, profile: Profile, renderer: THREE.WebGLRenderer) {
+export function buildTrack(cfg: Config, profile: Profile, renderer: THREE.WebGLRenderer, shade: StadiumShade) {
   const group = new THREE.Group();
   const side = THREE.DoubleSide;
   const lambert = (color: number) => new THREE.MeshLambertMaterial({ color, side });
@@ -109,10 +110,11 @@ export function buildTrack(cfg: Config, profile: Profile, renderer: THREE.WebGLR
 
   bake(group); // słupki ogrodzenia i linie pól startowych
 
-  const scenery = createScenery(cfg, profile, renderer);
+  const scenery = createScenery(cfg, profile, renderer, shade);
   const gate = createStartGate(cfg);
   group.add(scenery.group, gate.group);
   shadows(group, [surface, kerb, ground, infield, ...strip.ground, ...fence.faces], [...scenery.distant, strip.net]); // cień siatki byłby pełny jak ściany
+  shade.apply(cfg, group, [gate.group, ...scenery.moving], profile.shadeWidth);
   return {
     group,
     update(state: State, dt: number, colors: string[]) {

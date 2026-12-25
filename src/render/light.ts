@@ -7,10 +7,12 @@ import { shale } from './surface';
  * Jeden kierunek słońca dla światła, cieni i tarczy na niebie.
  */
 export const SUN = new THREE.Vector3(0.62, 0.6, 0.5).normalize();
-export const HORIZON = 0xc3c9cc;
+export const HORIZON = 0xb4bec6;
 
 /** ile koloru zostaje: 1 to pełne nasycenie */
-const SATURATION = 0.74;
+const SATURATION = 0.78;
+/** jak mocno ciemnieją średnie tony, czyli głównie tor; biel i szczegóły w cieniu zostają, więc sylwetki się odcinają */
+const CONTRAST = 0.55;
 
 /**
  * Stonowany obraz jak z kamery, a nie z gry. Liczone w shaderze przy okazji mapowania tonów,
@@ -22,7 +24,8 @@ function muteColors() {
     identity,
     `vec3 CustomToneMapping( vec3 color ) {
       color = NeutralToneMapping( color );
-      return mix( vec3( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) ), color, ${SATURATION} );
+      float light = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
+      return mix( vec3( light ), color, ${SATURATION} ) * ( 1.0 - ${CONTRAST} * ( 1.0 - light ) * light / ( light + 0.04 ) );
     }`,
   );
 }
@@ -33,16 +36,16 @@ const SHADOW_AHEAD = 8; // m: przesuniętym w stronę, w którą patrzy kamera
 export function createLight(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
   muteColors();
   renderer.toneMapping = THREE.CustomToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.35;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   scene.background = new THREE.Color(HORIZON);
-  scene.fog = new THREE.Fog(HORIZON, 25, 600);
-  scene.add(new THREE.HemisphereLight(0xd4dde8, 0x857262, 1.75));
-  const sun = new THREE.DirectionalLight(0xffeace, 2.3);
+  scene.fog = new THREE.Fog(HORIZON, 40, 720);
+  scene.add(new THREE.HemisphereLight(0xd4dde8, 0x857262, 1.5));
+  const sun = new THREE.DirectionalLight(0xffeace, 2.8);
   const camera = sun.shadow.camera;
   camera.left = camera.bottom = -SHADOW_HALF;
   camera.right = camera.top = SHADOW_HALF;
-  // bliska płaszczyzna odcina to, co wisi wyżej niż ok. 13 m: cienie lamp i dachów leżały jak plamy
+  // tu trafiają tylko niskie i ruchome rzeczy; cień dachów i masztów rysuje raz na tor stadiumShade.ts
   camera.near = 48;
   camera.far = 110;
   sun.shadow.bias = -0.0004;
@@ -152,7 +155,7 @@ export function createSky() {
   const noise = valueNoise();
   const img = ctx.createImageData(width, height);
   const horizon = new THREE.Color(HORIZON).convertLinearToSRGB();
-  const zenith = [112, 134, 160];
+  const zenith = [78, 106, 142];
   const low = [horizon.r * 255, horizon.g * 255, horizon.b * 255];
   for (let y = 0; y < height; y++) {
     const elevation = Math.max(0, 1 - y / (height / 2)); // 0 na horyzoncie, 1 w zenicie
@@ -176,7 +179,7 @@ export function createSky() {
         lit = THREE.MathUtils.smoothstep(sum, 0.56, 0.86);
       }
       const at = (y * width + x) * 4;
-      const cloud = [250 - lit * 62, 247 - lit * 58, 244 - lit * 44]; // gęsty środek ma szary spód
+      const cloud = [242 - lit * 74, 241 - lit * 68, 239 - lit * 54]; // gęsty środek ma szary spód
       for (let k = 0; k < 3; k++) {
         const base = low[k]! + (zenith[k]! - low[k]!) * sky;
         img.data[at + k] = base + (cloud[k]! - base) * cover * 0.92;

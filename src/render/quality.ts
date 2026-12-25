@@ -23,12 +23,16 @@ export interface Profile {
   /** ułamek publiczności */
   crowd: number;
   trees: number;
+  /** ułamek rozdzielczości malowania motocykla i napisów na stroju */
+  paintScale: number;
+  /** dłuższy bok obrazka z nieruchomym cieniem stadionu, px */
+  shadeWidth: number;
 }
 
 export const PROFILES: Record<Level, Profile> = {
-  low: { level: 'low', pixelRatio: 1, shadows: 0, clods: 350, puffs: 90, lightCrowd: true, fanRows: 1, crowd: 0.85, trees: 420 },
-  medium: { level: 'medium', pixelRatio: 1.25, shadows: 1024, clods: 800, puffs: 220, lightCrowd: true, fanRows: 2, crowd: 1, trees: 750 },
-  high: { level: 'high', pixelRatio: 2, shadows: 2048, clods: 1600, puffs: 420, lightCrowd: false, fanRows: 2, crowd: 1, trees: 1000 },
+  low: { level: 'low', pixelRatio: 1, shadows: 0, clods: 350, puffs: 90, lightCrowd: true, fanRows: 1, crowd: 0.85, trees: 420, paintScale: 0.5, shadeWidth: 1024 },
+  medium: { level: 'medium', pixelRatio: 1.25, shadows: 1024, clods: 800, puffs: 220, lightCrowd: true, fanRows: 2, crowd: 1, trees: 750, paintScale: 1, shadeWidth: 2048 },
+  high: { level: 'high', pixelRatio: 2, shadows: 2048, clods: 1600, puffs: 420, lightCrowd: false, fanRows: 2, crowd: 1, trees: 1000, paintScale: 1, shadeWidth: 2048 },
 };
 
 export interface Device {

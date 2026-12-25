@@ -68,7 +68,10 @@ function cost(
 ): number {
   const level = cfg.ai.levels[cfg.ai.level]!;
   const bike: Bike = { ...state.bikes[i]! };
-  const rivals = state.bikes.filter((o, j) => j !== i && !isOut(o) && o.finishTime === null);
+  // kierunek rywala nie zmienia się w trakcie planu, a sinusy są tu najdroższe
+  const rivals = state.bikes
+    .filter((o, j) => j !== i && !isOut(o) && o.finishTime === null)
+    .map((o) => ({ o, c: cos(o.heading), s: sin(o.heading) }));
   const input: Input = { throttle: level.throttle * gas, steer: 0 };
   const steps = Math.round(cfg.ai.horizon / PLAN_DT);
   const safe = rad(level.safeSlipDeg);
@@ -86,13 +89,13 @@ function cost(
     if (bike.scrape > 0) sum += 25; // banda kosztuje prędkość i zaskakuje tych z tyłu
     const over = Math.abs(bike.slip) - safe;
     if (over > 0) sum += 300 * over * over;
-    for (const o of rivals) {
+    for (const { o, c, s } of rivals) {
       // motocykl jest podłużny: wzdłuż potrzeba więcej miejsca niż w bok
       const slow = o.scrape > 0 || o.wobble > 0 ? 1 - 0.25 * t : 1; // ten przy bandzie zwalnia
       const dx = bike.x - o.x - o.vx * slow * t;
       const dy = bike.y - o.y - o.vy * slow * t;
-      const along = dx * cos(o.heading) + dy * sin(o.heading);
-      const across = dy * cos(o.heading) - dx * sin(o.heading);
+      const along = dx * c + dy * s;
+      const across = dy * c - dx * s;
       const gap = hypot(along * 0.65, across);
       if (gap < room) sum += 12 * square(room - gap);
     }

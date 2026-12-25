@@ -9,6 +9,7 @@ import { createOfficials } from './officials';
 import { createScoreboard } from './scoreboard';
 import { bake, box, floodlight, mesh, pick } from './parts';
 import type { Profile } from './quality';
+import type { StadiumShade } from './stadiumShade';
 import { STADIUMS } from './stadiums';
 import { createTractor } from './vehicles';
 
@@ -31,7 +32,7 @@ function paddock(group: THREE.Group, z: number) {
   }
 }
 
-export function createScenery(cfg: Config, profile: Profile, renderer: THREE.WebGLRenderer) {
+export function createScenery(cfg: Config, profile: Profile, renderer: THREE.WebGLRenderer, shade: StadiumShade) {
   const group = new THREE.Group();
   const { straightLength: L, straightWidth: width, bendWidth } = cfg.track;
   const fence = innerRadius(cfg) + width;
@@ -53,7 +54,7 @@ export function createScenery(cfg: Config, profile: Profile, renderer: THREE.Web
   // po sklejeniu reszty, bo ekran ma własne płótno i ramę
   const scoreboard = createScoreboard(cfg);
 
-  const officials = createOfficials(cfg, profile.lightCrowd);
+  const officials = createOfficials(cfg, profile.lightCrowd, shade);
   group.add(officials.group);
   const landscape = buildLandscape(cfg, profile.trees);
   group.add(landscape);
@@ -97,6 +98,8 @@ export function createScenery(cfg: Config, profile: Profile, renderer: THREE.Web
     group,
     /** tło i publiczność: za daleko albo za drogie, żeby rzucały cień */
     distant: [landscape, crowd.group] as THREE.Object3D[],
+    /** to, co się rusza, nie może trafić do nieruchomego cienia stadionu */
+    moving: [...flags, officials.group] as THREE.Object3D[],
     update(state: State, dt: number, colors: string[]) {
       time += dt;
       crowd.update(state, dt);

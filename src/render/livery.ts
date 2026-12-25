@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import type { Suit } from '../ui/riders';
 import { drawMark, type Mark } from './mark';
+import type { StadiumShade } from './stadiumShade';
 
 /** Malowanie motocykla, osłony i nadruki. Wszyscy sponsorzy są zmyśleni. */
 export interface Look {
   color: string; // kolor pola w biegu: kask i plastron
   suit: Suit;
   env?: THREE.Texture; // otoczenie do odbić na chromie i lakierze
+  paintScale?: number; // ułamek pełnej rozdzielczości malowania
+  shade?: StadiumShade; // na torze: cień dachu i trybun
 }
 
 const SPONSORS = ['SZLAKA', 'BANDA TEAM', 'ŁUK PLUS', 'TAŚMA OIL', 'WIRAŻ'];
@@ -20,11 +23,13 @@ const lightness = (hex: string) => {
 };
 export const inkOn = (hex: string) => (lightness(hex) > 0.35 ? '#111111' : '#ffffff');
 
-function canvas(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
+/** `scale` zmniejsza sam obrazek; rysuje się zawsze w tych samych jednostkach `w` × `h`. */
+function canvas(w: number, h: number, scale: number, draw: (ctx: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  c.width = Math.round(w * scale);
+  c.height = Math.round(h * scale);
   const ctx = c.getContext('2d')!;
+  ctx.scale(c.width / w, c.height / h);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   draw(ctx);
@@ -58,12 +63,12 @@ export const PRINTS = {
 };
 
 /** Napisy na stroju: plastron w kolorze kasku, pionowe napisy na nogawkach, rękawy i naszywki. */
-export function suitAtlas({ color, suit }: Look) {
+export function suitAtlas({ color, suit, paintScale = 1 }: Look) {
   const vest = inkOn(color);
   const main = inkOn(suit.main);
   const accent = inkOn(suit.accent);
   const white = '#ffffff'; // napis wprost na tkaninie: kolor daje mu suit.ts, bo w „połówkach” tło ma po lewej inne
-  return canvas(PRINTS.w, PRINTS.h, (ctx) => {
+  return canvas(PRINTS.w, PRINTS.h, paintScale, (ctx) => {
     /** rysuje w układzie z zerem w środku prostokąta */
     const at = (name: keyof typeof PRINTS.at, draw: (w: number, h: number) => void) => {
       const [left, top, w, h] = PRINTS.at[name];
@@ -184,8 +189,8 @@ const shade = (hex: string, k: number) => '#' + new THREE.Color(hex).multiplySca
 /** Jaśniejszy odcień: `k` drogi do bieli. */
 const tint = (hex: string, k: number) => '#' + new THREE.Color(hex).lerp(new THREE.Color(1, 1, 1), k * 0.35).getHexString();
 
-export function bikeLivery({ suit }: Look) {
-  const c = canvas(SHEET.w, SHEET.h, (ctx) => {
+export function bikeLivery({ suit, paintScale = 1 }: Look) {
+  const c = canvas(SHEET.w, SHEET.h, paintScale, (ctx) => {
     for (const side of [1, -1] as const) {
       // „połówki” na stroju: lewa strona w drugim kolorze, więc motocykl tak samo
       const swap = suit.pattern === 'halves' && side < 0;

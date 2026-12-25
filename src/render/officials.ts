@@ -6,11 +6,12 @@ import { wrapAngle } from '../sim/math';
 import { standingPerson, type Outfit } from './figure';
 import { flagSignals, type Signal } from './flags';
 import { box, mesh } from './parts';
+import type { StadiumShade } from './stadiumShade';
 import { createAmbulance } from './vehicles';
 import { createWalker, type Walker } from './walk';
 
 /** Człowiek w czapce przodem do +x. Model dochodzi po wczytaniu, stąd pusta grupa na start. */
-function person(outfit: Outfit, cap: number, light: boolean, ready?: (body: THREE.Object3D) => void) {
+function person(outfit: Outfit, cap: number, light: boolean, shade: StadiumShade, ready?: (body: THREE.Object3D) => void) {
   const root = new THREE.Group();
   standingPerson(outfit, light)
     .then(({ root: figure, body }) => {
@@ -21,7 +22,10 @@ function person(outfit: Outfit, cap: number, light: boolean, ready?: (body: THRE
       const dome = new THREE.SphereGeometry(0.135, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2);
       mesh(root, dome, cap, head.x + 0.015, head.y + 0.135, head.z);
       box(root, cap, [0.11, 0.015, 0.15], head.x + 0.17, head.y + 0.14, head.z);
-      root.traverse((o) => (o.castShadow = true));
+      root.traverse((o) => {
+        o.castShadow = true;
+        if (o instanceof THREE.Mesh) shade.receive(o.material);
+      });
       ready?.(body);
     })
     .catch((e) => console.error('Nie udało się wczytać modelu postaci', e));
@@ -119,9 +123,9 @@ interface Marshal {
   flag: ReturnType<typeof createFlag>;
 }
 
-function marshal(outfit: Outfit, cap: number, light: boolean): Marshal {
+function marshal(outfit: Outfit, cap: number, light: boolean, shade: StadiumShade): Marshal {
   const m: Marshal = { root: new THREE.Group(), flag: createFlag() };
-  m.root = person(outfit, cap, light, (body) => {
+  m.root = person(outfit, cap, light, shade, (body) => {
     m.body = body;
   });
   m.root.add(m.flag.root);
@@ -145,7 +149,7 @@ function arm(body: THREE.Object3D, side: 'r' | 'l', up: boolean, time: number, s
  * Flagi idą za przepisami (flags.ts), a po upadku karetka włącza koguta.
  */
 /** `light`: prostsze sylwetki dalszych postaci na słabszych poziomach jakości. */
-export function createOfficials(cfg: Config, light: boolean) {
+export function createOfficials(cfg: Config, light: boolean, shade: StadiumShade) {
   const group = new THREE.Group();
   const length = trackLength(cfg);
 
@@ -164,13 +168,13 @@ export function createOfficials(cfg: Config, light: boolean) {
 
   // po trzech na każdym łuku
   const marshals = [0.135, 0.2, 0.365, 0.635, 0.7, 0.865].map((s) => {
-    const m = marshal({ top: 0x2a2e37, legs: 0x22252c, hair: 0x4a2f1c, skin: 0xd9a07a, vest: 0xf07800 }, 0xf5f5f5, light);
+    const m = marshal({ top: 0x2a2e37, legs: 0x22252c, hair: 0x4a2f1c, skin: 0xd9a07a, vest: 0xf07800 }, 0xf5f5f5, light, shade);
     place(m.root, s, -4.6);
     return m;
   });
 
   // kierownik startu: flaga w prawej ręce, tarcza w kolorze kasku w lewej
-  const starter = marshal({ top: 0x22252c, legs: 0x22252c, hair: 0x111111, skin: 0xc98f6b, vest: 0xf0d000 }, 0x22252c, false);
+  const starter = marshal({ top: 0x22252c, legs: 0x22252c, hair: 0x111111, skin: 0xc98f6b, vest: 0xf0d000 }, 0x22252c, false, shade);
   const disc = new THREE.Group();
   const discFace = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   const face = new THREE.Mesh(new THREE.CircleGeometry(0.34, 28), discFace);
@@ -196,7 +200,7 @@ export function createOfficials(cfg: Config, light: boolean) {
   for (const s of [0.25, 0.75]) {
     const team = new THREE.Group();
     for (const z of [-0.9, 0.9]) {
-      const medic = person({ top: 0xc81e1e, legs: 0x1b2440, hair: 0x1c130d, skin: 0xe2b08c, vest: 0xc81e1e }, 0xf5f5f5, light);
+      const medic = person({ top: 0xc81e1e, legs: 0x1b2440, hair: 0x1c130d, skin: 0xe2b08c, vest: 0xc81e1e }, 0xf5f5f5, light, shade);
       medic.position.z = z;
       team.add(medic);
       // zielony krzyż na piersi
