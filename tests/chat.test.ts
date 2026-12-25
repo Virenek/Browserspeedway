@@ -17,6 +17,7 @@ describe('czat w pokoju', () => {
     expect(chatLine({ t: 'chat', id: 'z', text: 'hej' }, members, 'a')).toBeNull();
     expect(chatLine({ t: 'chat', id: 'a', text: '   ' }, members, 'a')).toBeNull();
     expect(chatLine({ t: 'start' }, members, 'a')).toBeNull();
+    expect(chatLine({ t: 'chat', id: 'a', text: 'Wyszła nowa wersja gry.', old: true }, members, 'a')).toBeNull();
   });
 
   it('trzyma tylko ostatnie wiadomości', () => {

@@ -187,6 +187,9 @@ Kod pokoju ma 5 znaków bez I, L, O, 0, 1. Gospodarz ustawia tor, poziom botów 
 idą razem z jego danymi, więc dołączający je widzą. Logika w `src/online/room.ts`, protokół w `src/online/wire.ts`,
 sieć w `src/online/link.ts` i `src/online/lobby.ts`, ekrany w `src/ui/room.ts`.
 Pokój może być prywatny (tylko kod) albo publiczny: ekran Online pokazuje publiczne z wolnymi miejscami.
+Razem jadą tylko karty z `SIM_VERSION` gospodarza; numer jest w identyfikatorze gracza (`src/online/room.ts`), bo przekaźnik
+nowe pole by zgubił. Kto ma starszą wersję, dostaje przycisk odświeżenia, po którym wraca do tego samego pokoju. Karty sprzed
+numerów wersji tego przycisku nie mają: dostają wiadomość na czacie i wchodzą od nowa same.
 
 Przekaźnik wdraża się osobno od gry. Gdy zmienia się protokół, najpierw przekaźnik, potem gra:
 
