@@ -96,6 +96,58 @@ describe('kto zawinił: trudniejsze przypadki', () => {
   });
 });
 
+describe('kto zawinił: wyprzedzanie', () => {
+  /** Zawodnik 0 nadjeżdża z tyłu od wewnętrznej, zawodnik 1 jest przed nim. Zwraca winnego i powód. */
+  const pass = (x: number, passer: object, ahead: object, lap = 1) => {
+    const state = racing();
+    put(state, 0, { x: x + 1.4, offset: 5.1, v: 28, lap, ...passer });
+    put(state, 1, { x, offset: 5.9, v: 24, lap, ...ahead });
+    const fault = noteContact(state.bikes, 0, 1, 5, cfg);
+    return [fault, state.bikes[0]!.contact!.how];
+  };
+  const BEND = -70;
+  const STRAIGHT = 0;
+
+  it('w łuku winny jest nadjeżdżający, który zjechał na rywala, choć tamten schodził do środka jak każdy', () => {
+    expect(pass(BEND, { was: 3.9, out: 3 }, { was: 7.5, out: -3 })).toEqual([0, 'pass']);
+  });
+
+  it('gdy obaj jechali zwykłym torem, a drogi się zeszły, nikt nie jest winny', () => {
+    expect(pass(BEND, {}, { was: 7.5, out: -3 })).toEqual([null, null]);
+  });
+
+  it('kto zaatakował od wewnętrznej i sam upadł, nie wyklucza tego, w którego wjechał', () => {
+    const state = racing(REFEREE);
+    put(state, 0, { x: BEND + 2.4, offset: 4.6, v: 31, out: 6, was: 3 }); // wyjeżdża szeroko
+    put(state, 1, { x: BEND, offset: 6, v: 23, out: -3, was: 7.5 });
+    run(state, 1);
+    expect(state.incidents[0]).toMatchObject({ rider: 0, cause: 'own', by: 1 });
+    expect(state.bikes[1]!.excluded).toBe(false);
+    expect(state.stop).toBeNull();
+  });
+
+  it('kto wyprzedził i od razu wjechał przed koło, jest winny, a nie ten, który został z tyłu', () => {
+    expect(pass(BEND, { x: BEND - 1.5, offset: 5.5, was: 4.3, behind: 17 }, { offset: 5.9, behind: 12 })).toEqual([0, 'pass']);
+  });
+
+  it('kto z przodu nagle rzuca się do środka, w łuku też zajeżdża drogę', () => {
+    expect(pass(BEND, {}, { was: 9.5, out: -7 })).toEqual([1, 'cut']);
+    expect(pass(STRAIGHT, {}, { was: 7.5, out: -3 })).toEqual([1, 'cut']);
+  });
+
+  it('gdy rywal jechał już obok, trzeba mu zostawić miejsce', () => {
+    expect(pass(BEND, { x: BEND + 0.3, v: 24 }, { was: 7.5, out: -3 })).toEqual([1, 'side']);
+  });
+
+  it('w tłoku pierwszego łuku samo wyprzedzanie nie wystarcza do winy', () => {
+    const state = racing();
+    put(state, 0, { x: BEND + 1.4, offset: 5.1, v: 28, lap: 0 });
+    put(state, 1, { x: BEND, offset: 5.9, v: 24, was: 8.5, out: -3, lap: 0 });
+    for (const b of state.bikes) Object.assign(b, { x: -b.x, y: -b.y, vx: -b.vx, vy: -b.vy, nextGate: 1 });
+    expect(noteContact(state.bikes, 0, 1, 5, cfg)).toBeNull();
+  });
+});
+
 describe('decyzja sędziego', () => {
   it('po faulu przerywa bieg, a w powtórce nie ma winnego, za to poszkodowany jedzie', () => {
     const state = racing(REFEREE);

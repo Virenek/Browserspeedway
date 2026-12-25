@@ -5,6 +5,7 @@ export const FAULTS: Record<Fault, string> = {
   rear: 'najechanie od tyłu',
   side: 'zjechanie na rywala',
   cut: 'zajechanie drogi',
+  pass: 'niebezpieczne wyprzedzanie',
 };
 
 /** Pierwsza linia to tytuł. `name(i)`: jak nazwać zawodnika na motocyklu i. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { menuHtml, type MenuView } from '../src/ui/menu';
-import { stopText } from '../src/ui/verdict';
+import { FAULTS, stopText } from '../src/ui/verdict';
 
 const view: MenuView = { view: 'home', tile: 0, format: 0, levels: [1, 1], muted: false, help: false };
 
@@ -35,7 +35,7 @@ describe('zasady', () => {
 
   it('tłumaczą każdy powód wykluczenia, który sędzia pokazuje w biegu', () => {
     const html = menuHtml({ ...view, help: 'rules' }).toLowerCase();
-    for (const how of ['rear', 'side', 'cut'] as const) {
+    for (const how of Object.keys(FAULTS) as (keyof typeof FAULTS)[]) {
       const reason = stopText({ rider: 0, cause: 'foul', by: 1, how }, String).match(/\((.+)\)/)![1]!;
       expect(html).toContain(reason);
     }

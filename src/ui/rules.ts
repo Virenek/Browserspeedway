@@ -2,7 +2,7 @@
  * Zasady dla graczy, okno w menu. Opisują to, co robi `src/sim/referee.ts` i `src/sim/rules.ts`:
  * po zmianie tam trzeba poprawić i ten tekst. Progi i nazwy przewinień są brane wprost z kodu.
  */
-import { CLEAR, CLEAR_IN_FIRST_BEND } from '../sim/referee';
+import { BEND_LINE, CLEAR, CLEAR_IN_FIRST_BEND } from '../sim/referee';
 import { FAULTS } from './verdict';
 
 const list = (rows: [string, string][]) => `<dl>${rows.map(([name, text]) => `<dt>${name}</dt><dd>${text}</dd>`).join('')}</dl>`;
@@ -24,11 +24,14 @@ export const RULES = `
   <h3>Kto zawinił</h3>
   ${list([
     [capital(FAULTS.rear), 'Uderzasz w rywala, który jedzie przed Tobą tym samym torem jazdy. Nie dotyczy to kogoś, kto nagle bardzo zwolnił, np. po uderzeniu w bandę.'],
+    [capital(FAULTS.pass), 'Nadjeżdżasz z tyłu, wyprzedzasz i zjeżdżasz na rywala, np. wchodzisz od wewnętrznej i wyjeżdżasz szeroko prosto w niego.'],
     [capital(FAULTS.side), 'Jedziecie obok siebie i to Ty zjeżdżasz w jego stronę.'],
     [capital(FAULTS.cut), 'Jesteś z przodu i zjeżdżasz rywalowi przed koło.'],
   ])}
   <p>Samo zbliżenie się to jeszcze nie wina: trzeba zjechać w stronę rywala o co najmniej ${CLEAR} m bardziej niż on w Twoją,
-    a w tłoku pierwszego łuku o ${CLEAR_IN_FIRST_BEND} m. Mniejsza różnica to kontakt bez winnego.
+    a w tłoku pierwszego łuku o ${CLEAR_IN_FIRST_BEND} m. Mniejsza różnica to kontakt bez winnego.</p>
+  <p>W łuku każdy schodzi do środka i wychodzi na zewnątrz, więc wyprzedzanemu ${BEND_LINE} m takiego ruchu się nie liczy.
+    Odpowiada dopiero wtedy, gdy zjechał jeszcze mocniej albo gdy rywal jechał już obok niego.
     Kto został popchnięty na kolejnego rywala, za to zderzenie nie odpowiada.</p>
 
   <h3>Start i linia</h3>

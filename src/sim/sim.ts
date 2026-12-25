@@ -3,7 +3,7 @@ import { createBike, isOut, stepBike } from './bike';
 import { collide } from './collisions';
 import type { Config } from './config';
 import { updateLaps } from './laps';
-import { review, trackLane } from './referee';
+import { remember, review } from './referee';
 import { nextRandom } from './rng';
 import { checkLine } from './rules';
 import { pointOnTrack, trackLength, trackProgress } from './track';
@@ -64,6 +64,7 @@ export function createState(cfg: Config, seed: number, options: Options = {}): S
     const bike = createBike(start.x, start.y, start.heading);
     bike.distance = -1.4;
     bike.lane = offset;
+    bike.trail = bike.distance;
     const bot = i >= players || autopilot;
     const traits = riders?.[i]!.traits;
     if (bot) bike.grip = cfg.ai.levels[cfg.ai.level]!.grip * (traits?.speed ?? 1);
@@ -146,7 +147,7 @@ export function step(state: State, inputs: Input[], cfg: Config) {
     if (moved < -length / 2) moved += length;
     b.distance += moved;
     if (!state.stop) updateLaps(b, from[i]!, state.time - state.tapeUpAt, cfg);
-    trackLane(b, cfg, DT);
+    remember(b, cfg, DT);
   });
   review(state, down, cfg);
   if (state.stop) {
