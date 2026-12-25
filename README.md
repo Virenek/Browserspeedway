@@ -62,7 +62,8 @@ Gdy głównym wskaźnikiem jest palec (`pointer: coarse`), gra pokazuje przycisk
 kamery i menu. W menu są Sam, Turniej, Online i Profil (bez gry we dwóch). Gra się w poziomie. Android przechodzi na
 pełny ekran po wybraniu kafla w menu; iPhone ma go tylko z ikony na ekranie początkowym
 (`public/manifest.webmanifest`). Laptop z dotykiem dostaje przyciski po dotknięciu. Na komputerze układ telefonu
-włącza `?dotyk` w adresie (tylko `npm run dev`).
+włącza `?dotyk` w adresie (tylko `npm run dev`). W przeglądarce wbudowanej w Facebooka, Messengera i Instagrama ekran
+zwykle zostaje w pionie, więc plansza „Obróć telefon” pokazuje tam strzałkę do menu z trzema kropkami (`src/ui/inApp.ts`).
 
 ## Split screen
 Dwóch graczy i dwóch rywali, ekran podzielony na pół.

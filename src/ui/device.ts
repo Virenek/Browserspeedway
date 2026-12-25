@@ -1,4 +1,5 @@
 /** Telefon: klasy na <html>, pełny ekran, wygaszanie, „Obróć telefon” i podpowiedź dla iPhone'a. */
+import { inAppMenu } from './inApp';
 
 // w `npm run dev` adres z ?dotyk udaje telefon także w oknie komputera
 const forced = import.meta.env.DEV && new URLSearchParams(location.search).has('dotyk');
@@ -64,9 +65,26 @@ function keepAwake() {
 function rotateScreen() {
   const el = document.createElement('div');
   el.id = 'rotate';
-  el.innerHTML = `<svg aria-hidden="true" width="110" height="110" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h6a1 1 0 0 1 1 1v6M10 21H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M11 14h10v6H11zM17 4a5 5 0 0 1 3 4M21 6l-1 2-2-1"/></svg>
+  const corner = inAppMenu(navigator.userAgent);
+  if (corner) el.className = `in-app ${corner}`;
+  el.innerHTML = corner ? leaveAppHtml(corner) : `<svg aria-hidden="true" width="110" height="110" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h6a1 1 0 0 1 1 1v6M10 21H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M11 14h10v6H11zM17 4a5 5 0 0 1 3 4M21 6l-1 2-2-1"/></svg>
     <h2>Obróć telefon</h2><p>W Żużel gra się w poziomie.</p>`;
   document.body.append(el);
+}
+
+/** W aplikacji Facebooka obrót zwykle nic nie daje: strzałka do trzech kropek i dwa kroki do zwykłej przeglądarki. */
+function leaveAppHtml(corner: 'top' | 'bottom') {
+  const iphone = /iPhone|iPod|iPad/.test(navigator.userAgent);
+  // na iPhonie miejsce menu zależy od wersji aplikacji, więc tekst podaje też drugi róg
+  const other = !iphone ? '' : corner === 'top' ? ' (czasem na dole)' : ' (czasem na górze)';
+  return `<svg class="to-menu" aria-hidden="true" width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21C5 13 11 7 20 4M12 3l8 1-3 8"/></svg>
+    <h2>Otwórz w przeglądarce</h2>
+    <p>Tutaj ekran zostaje w pionie, a w Żużel gra się w poziomie.</p>
+    <ol>
+      <li>Stuknij <b>${iphone ? '⋯' : '⋮'}</b> w prawym ${corner === 'top' ? 'górnym' : 'dolnym'} rogu${other}.</li>
+      <li>Wybierz <b>Otwórz w przeglądarce</b> albo <b>Otwórz w ${iphone ? 'Safari' : 'Chrome'}</b>.</li>
+    </ol>
+    <p>Ekran obraca się także tutaj? Obróć telefon i graj.</p>`;
 }
 
 /** Raz na telefon: w karcie Safari nie ma pełnego ekranu, jest tylko z ikony na ekranie początkowym. */
@@ -74,7 +92,8 @@ function iphoneHint() {
   const standalone =
     matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone;
-  if (standalone || !/iPhone|iPod/.test(navigator.userAgent)) return;
+  // w aplikacji Facebooka nie ma paska Safari, o którym mówi podpowiedź
+  if (standalone || !/iPhone|iPod/.test(navigator.userAgent) || inAppMenu(navigator.userAgent)) return;
   try {
     if (localStorage.getItem(IPHONE_KEY)) return;
   } catch {
