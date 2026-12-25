@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { menuHtml, type MenuView } from '../src/ui/menu';
+import { stopText } from '../src/ui/verdict';
 
 const view: MenuView = { view: 'home', tile: 0, format: 0, levels: [1, 1], muted: false, help: false };
 
@@ -19,6 +20,24 @@ describe('menu główne', () => {
       expect(html).toContain('data-level=');
       expect(html).toContain('data-track=');
       expect(html).toContain('data-command="go"');
+    }
+  });
+});
+
+describe('zasady', () => {
+  it('przycisk jest na starcie, na komputerze i na telefonie', () => {
+    for (const phone of [false, true]) {
+      expect(menuHtml({ ...view, phone })).toMatch(/<button[^>]*data-help="rules"[^>]*>Zasady</);
+      expect(menuHtml({ ...view, phone })).not.toContain('Kto zawinił');
+      expect(menuHtml({ ...view, phone, help: 'rules' })).toContain('Kto zawinił');
+    }
+  });
+
+  it('tłumaczą każdy powód wykluczenia, który sędzia pokazuje w biegu', () => {
+    const html = menuHtml({ ...view, help: 'rules' }).toLowerCase();
+    for (const how of ['rear', 'side', 'cut'] as const) {
+      const reason = stopText({ rider: 0, cause: 'foul', by: 1, how }, String).match(/\((.+)\)/)![1]!;
+      expect(html).toContain(reason);
     }
   });
 });

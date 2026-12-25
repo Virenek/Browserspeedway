@@ -25,6 +25,8 @@ const AFTER = 40;
 export function flagSignals(state: State, laps: number, length: number): Signals {
   if (state.phase === 'falseStart') return { starter: 'red', red: true, disc: state.offender };
 
+  if (state.stop) return { starter: 'red', red: true, disc: state.stop.incident.cause === 'foul' ? state.stop.incident.by : null };
+
   const excluded = state.bikes.findIndex((b) => b.excluded);
   const disc = excluded < 0 ? null : excluded;
   if (state.phase === 'finished') return { starter: 'finish', red: false, disc };

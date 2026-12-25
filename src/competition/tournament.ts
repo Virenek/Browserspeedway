@@ -1,5 +1,6 @@
 /** Turniej indywidualny: 20 biegów, baraż i finał. Czyste funkcje, bez DOM i symulacji. */
 import { nextRandom } from '../sim/rng';
+import type { Referee } from '../sim/types';
 import { PROGRAM } from './program';
 import { ENTRANTS, PLAYER } from './riders';
 
@@ -7,7 +8,7 @@ export const MAIN_HEATS = PROGRAM.length;
 const BARRAGE = MAIN_HEATS;
 const FINAL = MAIN_HEATS + 1;
 
-export type Status = 'finished' | 'fallen' | 'excluded' | 'unfinished';
+export type Status = 'finished' | 'placed' | 'fallen' | 'excluded' | 'unfinished';
 
 export interface Entry {
   rider: number; // indeks w ENTRANTS
@@ -32,6 +33,8 @@ export interface Tournament {
   falseStarts: number;
   /** wykorzystana jedyna w turnieju powtórka po własnym upadku */
   rerunUsed?: boolean;
+  /** sędzia przerwał bieg, który teraz trwa: ile razy i na jakich zasadach jedzie się powtórkę */
+  stopped?: { times: number; referee: Referee };
 }
 
 export interface Heat {
@@ -103,6 +106,12 @@ export const playerRides = (heat: Heat) => heat.riders.includes(PLAYER);
 export function record(t: Tournament, result: Result) {
   t.results.push(result);
   t.falseStarts = 0;
+  delete t.stopped;
+}
+
+/** Sędzia przerwał bieg. Zapisuje się od razu, więc wyjście z gry nie przywraca wykluczonych. */
+export function interrupt(t: Tournament, referee: Referee) {
+  t.stopped = { times: (t.stopped?.times ?? 0) + 1, referee };
 }
 
 /** Klasyfikacja końcowa: finał, dwaj odpadli w barażu, reszta według tabeli. */

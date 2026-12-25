@@ -1,7 +1,8 @@
 /** Wyścig online: łączy rollback z kanałem pokoju. Bez DOM; gra tylko woła `tick` w każdym kroku symulacji. */
 import type { Config } from '../sim/config';
-import type { Input } from '../sim/types';
+import type { Input, Out, Referee, State } from '../sim/types';
 import type { Lobby } from './lobby';
+import { firstRun, rerunOf } from '../sim/referee';
 import { DT } from '../sim/sim';
 import { createRollback, MAX_AHEAD, type Packet } from './rollback';
 import { seatsFor } from './room';
@@ -22,6 +23,9 @@ export interface StartMsg {
   slots: { id: string; nick: string }[];
   /** mecz drużynowy: wynik przed biegiem i pozycja w drużynach każdego motocykla */
   team?: { before: MatchScore; positions: number[] };
+  /** powtórka biegu: ziarno pól z pierwszego podejścia i kto w niej nie jedzie */
+  lineup?: number;
+  referee?: Referee;
 }
 
 export function makeStart(lobby: Lobby, run: number, seed: number): StartMsg {
@@ -42,12 +46,27 @@ export function makeStart(lobby: Lobby, run: number, seed: number): StartMsg {
   return { ...base, max: seats.length, slots };
 }
 
+/**
+ * Powtórka po przerwaniu albo falstarcie: te same pola i miejsca, bez wykluczonych. Oni zostają w biegu jako widzowie.
+ * Kto w międzyczasie wyszedł z pokoju, nie stoi pod taśmą.
+ */
+export function makeRerun(lobby: Lobby, prev: StartMsg, state: State, run: number, seed: number): StartMsg {
+  const { full, out } = rerunOf(state);
+  const present = new Set(lobby.state.members.map((m) => m.id));
+  const gone = prev.slots.flatMap((s, bike): Out[] =>
+    present.has(s.id) || out.some((o) => o.bike === bike) ? [] : [{ bike, as: 'gone' }],
+  );
+  return { ...prev, run, seed, lineup: prev.lineup ?? prev.seed, referee: { full, out: [...out, ...gone] } };
+}
+
 export type Match = NonNullable<ReturnType<typeof createMatch>>;
 
 /** null, gdy nas nie ma wśród graczy tego biegu (np. czekaliśmy na wolne pole). */
 export function createMatch(lobby: Lobby, msg: StartMsg, cfg: Config) {
   const me = msg.slots.findIndex((s) => s.id === lobby.state.me);
   if (me < 0) return null;
+  const lineup = msg.lineup ?? msg.seed;
+  const referee = msg.referee ?? firstRun();
   const session = createRollback({
     cfg,
     seed: msg.seed,
@@ -55,11 +74,11 @@ export function createMatch(lobby: Lobby, msg: StartMsg, cfg: Config) {
       ? {
           players: msg.slots.length,
           riders: msg.team.positions.map((p) => ({ field: fieldFor(msg.team!.before.heat, p) })),
-          lineup: msg.seed,
+          lineup,
+          referee,
         }
-      : { players: msg.slots.length, opponents: msg.max - 1, lineup: msg.seed },
+      : { players: msg.slots.length, opponents: msg.max - 1, lineup, referee },
     me,
-    bendRerun: true,
   });
   const dropped = new Map<number, number>(); // gracz -> krok, od którego jedzie bez gazu (u gospodarza)
   const silent: { known: number; steps: number }[] = [];
@@ -81,6 +100,7 @@ export function createMatch(lobby: Lobby, msg: StartMsg, cfg: Config) {
 
   /** Czy bieg stoi przez tego gracza i od dawna nic od niego nie przyszło. */
   const stalled = (p: number) => {
+    if (session.concluded()) return false; // wynik jest, nikt już na nikogo nie czeka
     const known = session.knownOf(p);
     const blocking = session.settled() ? known < session.step : session.step - known >= MAX_AHEAD;
     const s = (silent[p] ??= { known, steps: 0 });

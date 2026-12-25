@@ -59,7 +59,7 @@ export function createScoreboard(cfg: Config) {
         const note = b.excluded ? 'W' : b.fallen ? 'U' : b.finishTime !== null ? b.finishTime.toFixed(2) : '';
         return { color: colors[i]!, note };
       });
-      const title = state.phase === 'finished' ? 'WYNIK BIEGU' : state.phase === 'falseStart' ? 'FALSTART' : `OKRĄŻENIE ${lap}/${cfg.race.laps}`;
+      const title = state.phase === 'finished' ? 'WYNIK BIEGU' : state.phase === 'falseStart' ? 'FALSTART' : state.stop ? 'BIEG PRZERWANY' : `OKRĄŻENIE ${lap}/${cfg.race.laps}`;
       const key = title + lines.map((l) => l.color + l.note).join();
       if (key === drawn) return;
       drawn = key;

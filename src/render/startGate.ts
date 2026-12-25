@@ -91,7 +91,7 @@ export function createStartGate(cfg: Config) {
   return {
     group,
     update(state: State, dt: number) {
-      const open = state.phase === 'racing' || state.phase === 'finished';
+      const open = state.phase === 'racing' || state.phase === 'stopped' || state.phase === 'finished';
       const up = open ? state.time - state.tapeUpAt : 0;
       // szybkie szarpnięcie w górę z lekkim odbiciem na zderzaku
       const rise = open ? 1 - Math.exp(-9 * up) * (Math.cos(12 * up) + 0.75 * Math.sin(12 * up)) : 0;

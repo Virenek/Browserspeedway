@@ -63,7 +63,7 @@ export function fieldFor(heat: number, position: number) {
 
 export const emptyMatch = (): MatchScore => ({ heat: 0, score: [0, 0], points: [0, 0, 0, 0] });
 
-/** `places`: motocykle od pierwszego; `finished[i]`: czy motocykl i dojechał. */
+/** `places`: motocykle od pierwszego; `finished[i]`: czy motocykl i ma miejsce (dojechał albo zaliczył mu je sędzia). */
 export function addHeat(match: MatchScore, result: { places: number[]; finished: boolean[]; positions: number[] }): MatchScore {
   const next: MatchScore = { heat: match.heat + 1, score: [...match.score], points: [...match.points] };
   result.places.forEach((bike, place) => {

@@ -3,7 +3,7 @@
  * symulacja odtwarza sama.
  */
 import type { Config } from './config';
-import { createState, standings, step, type Options } from './sim';
+import { createState, isHalted, standings, step, type Options } from './sim';
 import type { Venue } from './tracks';
 import type { Input, State } from './types';
 import { configHash, isRanked, raceConfig, SIM_VERSION } from './version';
@@ -38,7 +38,7 @@ export function createRecorder(cfg: Config, seed: number, options: Options) {
   return {
     state,
     step(current: Input[]) {
-      if (state.phase === 'falseStart') return;
+      if (isHalted(state)) return;
       last.forEach((before, i) => {
         const { throttle, steer } = current[i] ?? { throttle: 0, steer: 0 };
         if (throttle === before.throttle && steer === before.steer) return;
@@ -71,7 +71,7 @@ export function replay(record: ReplayRecord): ReplayResult {
   const state = createState(cfg, record.seed, record.options);
   const current: Input[] = [];
   let next = 0;
-  while (state.step < record.steps && state.phase !== 'falseStart') {
+  while (state.step < record.steps && !isHalted(state)) {
     for (let c = record.inputs[next]; c && c[0] <= state.step; c = record.inputs[++next]) current[c[1]] = { throttle: c[2], steer: c[3] };
     step(state, current, cfg);
   }

@@ -38,6 +38,20 @@ describe('replay', { timeout: 60000 }, () => {
     expect(record.sim).toBe(SIM_VERSION);
   });
 
+  it('przerwany bieg odtwarza się do przerwania, choćby zapis obiecywał więcej kroków', () => {
+    const rec = createRecorder(raceConfig('classic', 1), 1, { players: 2, referee: { full: true, out: [] } });
+    const s = rec.state;
+    // gracz 1 pół sekundy po starcie skręca na jadących obok
+    while (s.phase !== 'stopped' && s.phase !== 'finished') {
+      const t = s.time - s.tapeUpAt;
+      const gas = s.phase === 'racing' ? 1 : 0;
+      rec.step([{ throttle: gas, steer: 0 }, { throttle: gas, steer: gas && t > 0.5 && t < 1 ? 1 : 0 }]);
+    }
+    expect(s.phase).toBe('stopped');
+    const { record } = expectSame(rec);
+    expect(replay({ ...record, steps: record.steps + 1000 }).state).toEqual(s);
+  });
+
   it('bieg z botami i split screen', () => {
     for (const players of [1, 2]) {
       const rec = createRecorder(raceConfig('torun', 2), 11, { players, lineup: 4 });

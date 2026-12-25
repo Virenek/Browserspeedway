@@ -158,7 +158,8 @@ export function createGroundShadows(shade: StadiumShade) {
         c.x = at.x + (rider.x - at.x) * mix + MIDDLE.x;
         c.z = at.z + (rider.z - at.z) * mix + MIDDLE.z;
         c.half = Math.min(7, REACH + apart * 0.6);
-        for (let k = 0; k < 4; k++) corners.setXYZ(i * 4 + k, c.x + (k % 2 ? 1 : -1) * c.half, 0.012, c.z - (k >> 1 ? 1 : -1) * c.half);
+        const half = model.root.visible ? c.half : 0; // kto nie jedzie w powtórce, nie rzuca cienia
+        for (let k = 0; k < 4; k++) corners.setXYZ(i * 4 + k, c.x + (k % 2 ? 1 : -1) * half, 0.012, c.z - (k >> 1 ? 1 : -1) * half);
       }
       corners.needsUpdate = true;
       geometry.setDrawRange(0, count * 6);

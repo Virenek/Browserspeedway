@@ -4,8 +4,8 @@
  * Bez sieci, bez DOM: czas to tylko numer kroku symulacji.
  */
 import type { Config } from '../sim/config';
-import { inFirstBend } from '../sim/rules';
-import { createState, step, type Options } from '../sim/sim';
+import { isOut } from '../sim/bike';
+import { createState, isHalted, step, type Options } from '../sim/sim';
 import type { Input, State } from '../sim/types';
 
 /** [krok, gaz, skręt]: od tego kroku obowiązuje nowa wartość. */
@@ -47,14 +47,14 @@ export interface RollbackOptions {
   options: Options;
   me: number;
   maxAhead?: number;
-  /** przerywaj bieg po upadku w pierwszym łuku */
-  bendRerun?: boolean;
 }
 
-export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD, bendRerun = false }: RollbackOptions) {
+export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD }: RollbackOptions) {
   const humans = options.players ?? 1;
   const state = createState(cfg, seed, options);
   let current = state;
+  let ending: State | null = null; // reszta biegu samych botów, liczona obok
+  let checked = 0; // przed tym krokiem na pewno jechał jeszcze jakiś człowiek
   const snaps = new Map<number, State>(); // stan tuż przed krokiem s
   const used = new Map<number, Input[]>(); // wejścia ludzi, którymi policzono krok s
   const changes: Change[][] = Array.from({ length: humans }, () => []);
@@ -77,10 +77,12 @@ export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD, b
     return IDLE;
   };
   const inputsAt = (s: number) => Array.from({ length: humans }, (_, p) => inputAt(p, s));
-  /** Upadek w pierwszym łuku: bieg przerwany, dalej nie liczymy. */
-  const broken = () => bendRerun && current.bikes.some((b) => b.fallen && inFirstBend(cfg, b));
-  /** Symulacja stoi: meta, falstart albo przerwany bieg. */
-  const stopped = () => current.phase === 'finished' || current.phase === 'falseStart' || broken();
+  /** Symulacja stoi: meta, falstart albo bieg przerwany przez sędziego. */
+  const stopped = () => current.phase === 'finished' || isHalted(current);
+  const concluded = () => ending?.phase === 'finished';
+  /** Człowiek już nie jedzie: skończył, odpadł albo wyszedł z pokoju. */
+  const idle = (s: State, p: number) =>
+    isOut(s.bikes[p]!) || s.bikes[p]!.finishTime !== null || (dropped[p]! && changes[p]![changes[p]!.length - 1]![0] <= s.step);
   const minKnown = () => Math.min(...known);
   const minOthers = () => Math.min(...known.filter((_, p) => p !== me), Infinity);
 
@@ -141,11 +143,11 @@ export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD, b
     /** Czy wolno policzyć kolejny krok: bieg trwa i nie uciekliśmy za daleko do przodu. */
     canAdvance() {
       if (stopped()) return false;
-      return current.step - minOthers() < maxAhead;
+      return concluded() || current.step - minOthers() < maxAhead;
     },
     /** Czekamy na rywala, bo jesteśmy za daleko do przodu. */
     waiting() {
-      return !stopped() && current.step - minOthers() >= maxAhead;
+      return !stopped() && !concluded() && current.step - minOthers() >= maxAhead;
     },
     /** Jeden krok z wejściem lokalnego gracza. Zwraca false, gdy trzeba poczekać. */
     advance(local: Input) {
@@ -188,6 +190,10 @@ export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD, b
       known[p] = Infinity;
       const s0 = firstMismatch(from);
       if (s0 !== Infinity) resimulate(s0);
+      if (from < checked) {
+        checked = from;
+        ending = null;
+      }
     },
     /** Ile kroków ma ustalonych gracz (do wyliczenia, od którego kroku ogłosić jego odpadnięcie). */
     knownOf: (p: number) => known[p]!,
@@ -206,9 +212,29 @@ export function createRollback({ cfg, seed, options, me, maxAhead = MAX_AHEAD, b
     },
     /** Zatrzymaliśmy się: trzeba jeszcze raz powiedzieć, dokąd mamy wejścia. */
     settled: stopped,
-    broken,
-    /** Wynik jest pewny: wszyscy mają ustalone wejścia do końca naszej symulacji. */
-    confirmed: () => api.settled() && minKnown() >= current.step,
+    /**
+     * Żaden człowiek już nie jedzie, więc wejścia nic nie zmienią: dolicza resztę biegu na boku, po `steps` kroków
+     * na wywołanie, żeby nie zaciąć obrazu. Liczy od pierwszego ustalonego stanu bez ludzi, więc u każdego gracza
+     * wychodzi to samo, niezależnie od chwili.
+     */
+    conclude(steps: number) {
+      for (; !ending && checked < Math.min(minKnown(), current.step); checked++) {
+        const s = snaps.get(checked);
+        if (s?.phase !== 'racing' || s.stop || !changes.every((_, p) => idle(s, p))) continue;
+        ending = structuredClone(s);
+        // motocykl tego, kto wyszedł, może stanąć na torze i nigdy nie skończyć: w doliczanej reszcie już go nie ma
+        ending.bikes.forEach((b, p) => (b.absent ||= p < humans && !isOut(b) && b.finishTime === null));
+      }
+      for (let i = 0; ending && i < steps && ending.phase !== 'finished'; i++) step(ending, [], cfg);
+    },
+    /** Wynik doliczony na boku; bieg na ekranie jeszcze trwa. */
+    concluded,
+    /** Stan, z którego bierze się wynik biegu. */
+    get result() {
+      return concluded() ? ending! : current;
+    },
+    /** Wynik jest pewny: wszyscy mają ustalone wejścia do końca naszej symulacji albo nikt z ludzi już nie jedzie. */
+    confirmed: () => concluded() || (!ending && stopped() && minKnown() >= current.step),
   };
   return api;
 }

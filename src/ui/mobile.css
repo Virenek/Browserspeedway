@@ -68,6 +68,9 @@ html.phone .foot .privacy { margin: 0 auto 0 0; font-size: 13px; }
 html.phone .foot button { min-height: 44px; padding: 0 14px; border: 2px solid #fff; font-weight: 800; }
 html.phone .help .sheet { max-height: calc(100dvh - 16px); padding: 10px 20px; }
 html.phone .help h2 { font-size: 26px; }
+html.phone .rules .text { font-size: 14px; }
+html.phone .rules h3 { margin-top: 14px; font-size: 19px; }
+html.phone .rules dl { grid-template-columns: 150px 1fr; gap: 8px 14px; }
 html.phone .help button { margin-top: 10px; height: 44px; }
 
 /* ustawienia biegu: wybory po lewej, tory po prawej */

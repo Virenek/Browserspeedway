@@ -15,7 +15,7 @@ export function checkLine(b: Bike, others: Bike[], cfg: Config) {
   if (!avoiding) b.excluded = true;
 }
 
-/** Od taśmy do wyjścia z pierwszego łuku: upadek w tym miejscu przerywa bieg i wszyscy jadą od nowa. */
+/** Od taśmy do wyjścia z pierwszego łuku: w tym tłoku sędzia ostrożniej wskazuje winnego. */
 export function inFirstBend(cfg: Config, b: Bike) {
   return b.lapTimes.length === 0 && b.nextGate >= 1 && b.nextGate <= 2 && (b.y < 0 || b.x > cfg.track.straightLength / 2);
 }

@@ -33,6 +33,13 @@ describe('flagi sędziów', () => {
     expect(signals([bike(1180, { fallen: true }), bike(700)]).starter).toBe('none');
   });
 
+  it('sędzia przerywa bieg: czerwone flagi i tarcza winnego, a bez winnego bez tarczy', () => {
+    const stop = (cause: 'foul' | 'unclear') =>
+      flagSignals({ phase: 'racing', bikes: [bike(500), bike(505)], offender: null, stop: { incident: { rider: 0, cause, by: 1, how: null } } } as unknown as State, LAPS, LENGTH);
+    expect(stop('foul')).toEqual({ starter: 'red', red: true, disc: 1 });
+    expect(stop('unclear')).toEqual({ starter: 'red', red: true, disc: null });
+  });
+
   it('falstart przerywa bieg: czerwone flagi i tarcza w kolorze sprawcy', () => {
     const s = signals([bike(0), bike(0)], 'falseStart', 1);
     expect(s).toEqual({ starter: 'red', red: true, disc: 1 });

@@ -5,11 +5,12 @@ import { createRoom, joinRoom, listPublic, type Lobby } from '../online/lobby';
 import { MIN_SEATS, parseCode, seatsFor, type Mode, type PublicRoom } from '../online/room';
 import { addHeat, arrange, emptyMatch, HEATS, isLocked, isOver, swap, TEAM_NAMES, type MatchScore } from '../online/teams';
 import { dot, LEVELS, RIDERS } from './riders';
-import { standings } from '../sim/sim';
+import { isPlaced, standings } from '../sim/sim';
 import type { State } from '../sim/types';
 import { TRACKS } from '../sim/tracks';
 import { escape } from './escape';
 import { soonHtml } from './soon';
+import { outcome } from './verdict';
 import './account.css';
 
 const NICK_KEY = 'zuzel.nick';
@@ -408,7 +409,7 @@ export function createRoomDialog(
 export const matchAfter = (state: State, team: { before: MatchScore; positions: number[] }) =>
   addHeat(team.before, {
     places: standings(state),
-    finished: state.bikes.map((b) => b.finishTime !== null),
+    finished: state.bikes.map(isPlaced),
     positions: team.positions,
   });
 
@@ -427,7 +428,7 @@ export function onlineResultsHtml(
   const rows = standings(state)
     .map((i, place) => {
       const b = state.bikes[i]!;
-      const time = b.finishTime !== null ? `${b.finishTime.toFixed(2)} s` : b.excluded ? 'wykluczony' : b.fallen ? 'upadek' : 'nie ukończył';
+      const time = outcome(b);
       const best = b.lapTimes.length ? `${Math.min(...b.lapTimes).toFixed(2)} s` : '–';
       const who = nicks[i] === undefined ? 'Bot' : escape(nicks[i]!);
       return `<tr class="${i === me ? 'me' : ''}"><td>${place + 1}</td><td>${dot(colour(i))}${who}${i === me ? ' (Ty)' : ''}</td><td>${time}</td><td>${best}</td></tr>`;

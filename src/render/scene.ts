@@ -169,8 +169,12 @@ export function createView(cfg: Config) {
       // pierwszy z jadących; gdy wszyscy skończyli, zwycięzca
       const order = watching ? standings(cur) : [];
       const leader = order.find((i) => !isOut(cur.bikes[i]!) && cur.bikes[i]!.finishTime === null) ?? order[0];
+      // kto nie jedzie w powtórce, w podzielonym ekranie ogląda drugiego gracza
+      const followed = views.map((_, v) => (cur.bikes[v]?.absent ? Math.max(0, cur.bikes.findIndex((b) => !b.absent)) : v));
       cur.bikes.forEach((b, i) => {
         const model = (models[i] ??= addModel(i));
+        model.root.visible = !b.absent;
+        if (b.absent) return;
         const p = prev.bikes[i] ?? b;
         const x = p.x + (b.x - p.x) * alpha;
         const y = p.y + (b.y - p.y) * alpha;
@@ -206,7 +210,10 @@ export function createView(cfg: Config) {
         // przy bandzie podnosi się kurz, także przy samym dotknięciu
         if (b.scrape > 0 && !b.fallen) dust.cloud(x, -y, 0, 0, 1.2, dt);
         if (watching && i === leader) spectate(views[0]!, b, x, y, dt);
-        if (i < players && !watching) follow(views[i]!, b, x, y, heading, dt, players > 1 ? CHASE.split : WIDOKI[widok]!);
+        if (watching) return;
+        views.slice(0, players).forEach((v, k) => {
+          if (followed[k] === i) follow(v, b, x, y, heading, dt, players > 1 ? CHASE.split : WIDOKI[widok]!);
+        });
       });
       track.update(cur, dt, cur.bikes.map((_, i) => cast[i % cast.length]!.color));
       dust.update(dt);
@@ -225,7 +232,7 @@ export function createView(cfg: Config) {
           camera.lookAt(...pinned.to);
         }
         // cienie liczone są wokół zawodnika, którego pokazuje ta połowa ekranu
-        const own = models[watching ? (leader ?? i) : i]!.root.position;
+        const own = models[watching ? (leader ?? i) : followed[i]!]!.root.position;
         light.follow(own.x, own.z, camera);
         renderer.render(scene, camera);
       });
