@@ -5,6 +5,7 @@ import { createMatch, makeStart, type StartMsg } from '../src/online/match';
 import { makeCode, type PublicRoom } from '../src/online/room';
 import { advert, readMeta, type Meta } from '../src/online/wire';
 import { createDriver, driverInput } from '../src/sim/ai/driver';
+import { DT } from '../src/sim/sim';
 import { raceConfig, SIM_VERSION } from '../src/sim/version';
 // @ts-expect-error zwykły JS bez typów
 import { startRelay } from './relay-server.mjs';
@@ -280,17 +281,23 @@ describe('bieg przez przekaźnik', () => {
     const drivers = matches.map((_, i) => createDriver({ rng: 11 + i }, cfg));
     sent = 0;
     const end = Date.now() + 80_000;
+    const STEPS = 4; // kroków biegu na obrót pętli
+    let idle = 0; // obroty pętli z rzędu, w których wszyscy czekali na sieć
     while (!matches.every((m) => m.session.confirmed())) {
       if (Date.now() > end) throw new Error(`bieg stoi: ${matches.map((m) => m.session.step)}`);
+      idle++;
       for (const m of matches) {
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < STEPS; i++) {
           const s = m.session.state;
           const seen = { ...s, drivers: s.drivers.map((d, b) => (b === m.me ? drivers[b]! : d)) };
-          m.tick(driverInput(seen, m.me, cfg));
+          if (m.tick(driverInput(seen, m.me, cfg))) idle = 0;
           expect(m.watch()).toBeNull();
         }
       }
-      await new Promise((r) => setTimeout(r));
+      // bieg liczy się tu szybciej niż w grze, a cisza przez 5 s kroków znaczy, że gracz wypadł.
+      // Gdy wszyscy czekają na sieć dłużej niż zwykle (10 obrotów), kroki idą więc w tempie gry;
+      // inaczej test padałby po przerwie w sieci krótszej niż pół sekundy.
+      await new Promise((r) => setTimeout(r, idle > 10 ? STEPS * DT * 1000 : 0));
     }
     expect(host.state.closed).toBe(false);
     expect(matches[0]!.session.state.phase).toBe('finished');
