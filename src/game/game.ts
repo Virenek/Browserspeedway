@@ -18,7 +18,7 @@ import {
   useRerun,
 } from '../competition/tournament';
 import { createKeyboard, type Command } from '../input/keyboard';
-import { createMatch, makeRerun, makeStart, type Match, type StartMsg } from '../online/match';
+import { createMatch, makeRerun, makeStart, ridesIn, type Match, type StartMsg } from '../online/match';
 import { isOver } from '../online/teams';
 import { isOut } from '../sim/bike';
 import { CHOICES, loadChoice, saveChoice } from '../render/quality';
@@ -283,7 +283,7 @@ export function startGame() {
   const startOnline = (msg: StartMsg) => {
     const lobby = rooms.lobby();
     if (!lobby) return;
-    if (!msg.slots.some((slot) => slot.id === lobby.state.me)) return; // czekaliśmy na wolne pole
+    if (!ridesIn(msg, lobby.state.me)) return;
     online?.stop();
     // tor i poziom gospodarza przed utworzeniem biegu: z nich liczą się pola startowe i boty
     cfg.ai.level = msg.level;
@@ -514,6 +514,7 @@ export function startGame() {
   if (import.meta.env.DEV) Object.assign(window, { zapisPrzejazdu: () => recorder.record() });
   restart();
   enter('menu');
+  rooms.resume();
 
   let last = performance.now();
   let pending = 0;

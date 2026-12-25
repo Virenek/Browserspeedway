@@ -1,7 +1,7 @@
 /** Ekrany Online i pokoju. Natywny <dialog> na cały ekran: Esc i fokus działają same. */
 import { NICK } from '../account/profile';
 import { addLine, CHAT_MAX, chatLine, cleanChat, type ChatLine } from '../online/chat';
-import { createRoom, joinRoom, listPublic, type Lobby } from '../online/lobby';
+import { createRoom, joinRoom, listPublic, Outdated, returnToRoom, type Comeback, type Lobby } from '../online/lobby';
 import { MIN_SEATS, parseCode, seatsFor, type Mode, type PublicRoom } from '../online/room';
 import { addHeat, arrange, emptyMatch, HEATS, isLocked, isOver, swap, TEAM_NAMES, type MatchScore } from '../online/teams';
 import { dot, LEVELS, RIDERS } from './riders';
@@ -14,6 +14,38 @@ import { outcome } from './verdict';
 import './account.css';
 
 const NICK_KEY = 'zuzel.nick';
+/** Dokąd wrócić po odświeżeniu strony; pamięć jednej karty, więc druga tego nie przejmie. */
+const BACK_KEY = 'zuzel.powrot';
+
+function saveComeback(back: Comeback) {
+  try {
+    sessionStorage.setItem(BACK_KEY, JSON.stringify(back));
+  } catch {
+    /* bez pamięci gracz wpisze kod sam */
+  }
+}
+
+/** Zapis zrobiła poprzednia wersja gry, więc zanim go użyjemy, sprawdzamy jego kształt. */
+export function parseComeback(text: string | null): Comeback | null {
+  try {
+    const back = JSON.parse(text ?? 'null');
+    const host = back?.host;
+    const known = typeof back?.code === 'string' && typeof back.nick === 'string';
+    return known && (!host || (typeof host.id === 'string' && Array.isArray(host.settings?.seats))) ? back : null;
+  } catch {
+    return null;
+  }
+}
+
+function takeComeback(): Comeback | null {
+  try {
+    const text = sessionStorage.getItem(BACK_KEY);
+    sessionStorage.removeItem(BACK_KEY);
+    return parseComeback(text);
+  } catch {
+    return null;
+  }
+}
 
 /** Ustawienie gospodarza jako rząd przycisków (radio, więc strzałki i czytnik ekranu działają same). */
 const choice = (label: string, name: string, names: string[], selected: number, first = 0) =>
@@ -77,6 +109,14 @@ const chatHtml = (lines: ChatLine[], closed: boolean) => `<section class="chat">
     <div><input name="chat" data-key="chat" aria-label="Wiadomość na czacie" maxlength="${CHAT_MAX}" autocomplete="off" enterkeyhint="send" placeholder="Wiadomość"${closed ? ' disabled' : ''}><button type="button" data-send data-key="send"${closed ? ' disabled' : ''}>Wyślij</button></div>
   </section>`;
 
+/** Co powiedzieć, gdy w pokoju spotkały się różne wersje gry. */
+function updateText({ update, others }: Lobby['state']) {
+  if (update === 'me') return 'Wyszła nowa wersja gry. Odśwież, a wrócisz do tego pokoju.';
+  if (update === 'host') return 'Gospodarz ma starszą wersję gry. Pojedziecie razem, gdy ją odświeży.';
+  if (update === 'others') return `Mają starszą wersję gry i muszą ją odświeżyć: ${others.map((m) => escape(m.nick)).join(', ')}`;
+  return '';
+}
+
 const chatLabel = (unread: number) => (unread ? `Czat · ${unread}` : 'Czat');
 
 export function lobbyHtml(lobby: Lobby, picked: number | null = null, chat: ChatLine[] = [], unread = 0) {
@@ -108,6 +148,13 @@ export function lobbyHtml(lobby: Lobby, picked: number | null = null, chat: Chat
       (team ? '' : choice('Pola', 'max', ['2', '3', '4'], settings.max, MIN_SEATS)) +
       choice('Pokój', 'public', ['Prywatny', 'Publiczny'], Number(settings.public))
     : `<div class="chips"><span>${MODES.find((m) => m.value === settings.mode)!.title}</span><span>${escape(TRACKS[settings.track]?.name ?? '')}</span><span>Boty: ${escape(LEVELS[settings.level] ?? '')}</span>${team ? '' : `<span>Pól: ${settings.max}</span>`}<span>${settings.public ? 'Publiczny' : 'Prywatny'}</span></div>`;
+  const start = `<button class="primary" data-key="start">${startLabel} <span class="key">(Enter)</span></button>${
+    team && isLocked(match) ? '<button type="button" class="link" data-abort>Przerwij mecz</button>' : ''
+  }`;
+  const wait = `<button type="button" class="primary" disabled>${state.closed ? 'Pokój zamknięty' : 'Czekaj na gospodarza'}</button>`;
+  // gospodarz zachowuje Start: numer wersji podaje gość, więc inaczej ktoś obcy mógłby mu zablokować pokój
+  const outdated = !state.closed && state.update === 'me';
+  const refresh = (look: string) => `<button type="button" class="${look}" data-refresh data-key="refresh">Odśwież grę</button>`;
   return screen(
     'data-leave',
     `<div class="room-code"><small>Kod pokoju</small><strong>${state.code}</strong><button type="button" data-copy="${state.code}" data-key="copy">Kopiuj kod</button></div>
@@ -119,14 +166,8 @@ export function lobbyHtml(lobby: Lobby, picked: number | null = null, chat: Chat
     </div>
     <div class="room-right">${controls}</div>
     ${chatHtml(chat, state.closed)}
-    <output>${state.closed ? 'Gospodarz wyszedł. Pokój jest zamknięty.' : ''}</output>
-    ${
-      host && !state.closed
-        ? `<button class="primary" data-key="start">${startLabel} <span class="key">(Enter)</span></button>${
-            team && isLocked(match) ? '<button type="button" class="link" data-abort>Przerwij mecz</button>' : ''
-          }`
-        : `<button type="button" class="primary" disabled>${state.closed ? 'Pokój zamknięty' : 'Czekaj na gospodarza'}</button>`
-    }`,
+    <output>${state.closed ? 'Gospodarz wyszedł. Pokój jest zamknięty.' : updateText(state)}${outdated && host ? refresh('refresh') : ''}</output>
+    ${host && !state.closed ? start : outdated ? refresh('primary') : wait}`,
   );
 }
 
@@ -198,7 +239,7 @@ export function createRoomDialog(
     dialog.classList.remove('chat-open');
   };
   let picked: number | null = null;
-  /** Po przerysowaniu fokus zostaje tam, gdzie był; za pierwszym razem staje na Start (Enter). */
+  /** Po przerysowaniu fokus zostaje tam, gdzie był; za pierwszym razem staje na Start (Enter) albo na odświeżeniu gry. */
   const draw = () => {
     if (!lobby) return;
     const key = dialog.querySelector<HTMLElement>(':focus')?.dataset.key ?? 'start';
@@ -210,7 +251,8 @@ export function createRoomDialog(
       input.value = old.value;
       input.setSelectionRange(old.selectionStart, old.selectionEnd);
     }
-    dialog.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus();
+    const focus = dialog.querySelector<HTMLElement>(`[data-key="${key}"]`) ?? dialog.querySelector<HTMLElement>('[data-refresh]');
+    focus?.focus();
     scrollChat();
   };
   const scrollChat = () => {
@@ -219,7 +261,7 @@ export function createRoomDialog(
   };
   /** Nowa wiadomość podmienia samą listę, żeby nie przerywać pisania. */
   const hear = (l: Lobby, message: unknown) => {
-    const line = chatLine(message, l.state.members, l.state.me);
+    const line = chatLine(message, [...l.state.members, ...l.state.others], l.state.me);
     if (!line || l !== lobby) return;
     chat = addLine(chat, line);
     if (!line.mine && !dialog.classList.contains('chat-open')) {
@@ -273,6 +315,11 @@ export function createRoomDialog(
     const copy = t.closest<HTMLElement>('[data-copy]');
     if (copy) return void navigator.clipboard?.writeText(copy.dataset.copy!).then(() => (copy.textContent = 'Skopiowano'));
     if (t.closest('[data-leave]')) return exitRoom();
+    if (t.closest('[data-refresh]')) {
+      const back = lobby?.pause() ?? refused;
+      if (back) saveComeback(back);
+      return location.reload();
+    }
     if (t.closest('[data-send]')) return sendChat();
     if (t.closest('[data-chat]')) {
       dialog.classList.toggle('chat-open');
@@ -320,7 +367,35 @@ export function createRoomDialog(
     } else lobby.configure({ [input.name]: input.name === 'public' ? input.value === '1' : Number(input.value) });
     draw();
   });
-  dialog.addEventListener('submit', async (e) => {
+  /** pokój, do którego nie weszliśmy, bo gospodarz ma nowszą wersję gry */
+  let refused: Comeback | null = null;
+  /** Łączy i wchodzi do pokoju; błąd pokazuje na ekranie Online. */
+  const enter = async (connect: () => Promise<Lobby>, target: Comeback | null, ready?: (l: Lobby) => void) => {
+    say('Łączenie…');
+    busy = true;
+    refused = null;
+    try {
+      const l = await connect();
+      if (!dialog.open) return l.leave(); // okno zamknięto w trakcie łączenia
+      lobby = l;
+      hooks.onLobby(l);
+      l.onMessage((m) => hear(l, m));
+      stopListing();
+      ready?.(l);
+      draw();
+    } catch (err) {
+      say((err as Error).message);
+      if (err instanceof Outdated) {
+        refused = target;
+        const out = dialog.querySelector('output');
+        out?.insertAdjacentHTML('beforeend', ' <button type="button" class="refresh" data-refresh>Odśwież i wejdź do pokoju</button>');
+        out?.querySelector('button')!.focus();
+      }
+    } finally {
+      busy = false;
+    }
+  };
+  dialog.addEventListener('submit', (e) => {
     e.preventDefault();
     if (lobby) {
       if (dialog.querySelector('[data-key=start]')) hooks.onStart();
@@ -333,31 +408,22 @@ export function createRoomDialog(
     if (!NICK.test(nick)) return say('Nick: 3–16 znaków (litery, cyfry, spacja, _ . -).');
     const code = create ? null : parseCode(String(data.get('code')));
     if (!create && !code) return say('Kod ma 5 znaków, np. K7M2Q.');
-    say('Łączenie…');
-    busy = true;
     try {
       localStorage.setItem(NICK_KEY, nick);
     } catch {
       /* tryb prywatny */
     }
-    try {
-      const l = code ? await joinRoom(code, nick, draw) : await createRoom(nick, draw);
-      if (!dialog.open) return l.leave(); // okno zamknięto w trakcie łączenia
-      lobby = l;
-      hooks.onLobby(l);
-      l.onMessage((m) => hear(l, m));
-      stopListing();
-      if (!code) l.configure({ ...defaults(), ...modePatch(data.get('mode') as Mode), public: data.get('public') !== null });
-      draw();
-    } catch (err) {
-      say((err as Error).message);
-    } finally {
-      busy = false;
-    }
+    if (code) void enter(() => joinRoom(code, nick, draw), { code, nick });
+    else
+      void enter(
+        () => createRoom(nick, draw),
+        null,
+        (l) => l.configure({ ...defaults(), ...modePatch(data.get('mode') as Mode), public: data.get('public') !== null }),
+      );
   });
 
-  const showEntry = () => {
-    let nick = defaultNick() ?? '';
+  const showEntry = (back?: Comeback) => {
+    let nick = back?.nick ?? defaultNick() ?? '';
     try {
       nick ||= localStorage.getItem(NICK_KEY) ?? '';
     } catch {
@@ -366,6 +432,7 @@ export function createRoomDialog(
     stopListing();
     dialog.innerHTML = entryHtml(nick);
     if (!dialog.open) dialog.showModal();
+    if (back) dialog.querySelector<HTMLInputElement>('input[name=code]')!.value = back.code;
     dialog.querySelector<HTMLInputElement>(nick ? 'input[name=code]' : 'input[name=nick]')!.focus();
     stopList = listPublic((rooms) => {
       const ul = dialog.querySelector('.rooms');
@@ -401,6 +468,13 @@ export function createRoomDialog(
     open() {
       leave();
       showEntry();
+    },
+    /** Na starcie gry: wraca do pokoju, z którego wyszliśmy, żeby odświeżyć stronę. */
+    resume() {
+      const back = takeComeback();
+      if (!back) return;
+      showEntry(back);
+      void enter(() => returnToRoom(back, draw), back);
     },
   };
 }

@@ -4,6 +4,7 @@ import type { Input, Out, Referee, State } from '../sim/types';
 import type { Lobby } from './lobby';
 import { firstRun, rerunOf } from '../sim/referee';
 import { DT } from '../sim/sim';
+import { SIM_VERSION } from '../sim/version';
 import { createRollback, MAX_AHEAD, type Packet } from './rollback';
 import { seatsFor } from './room';
 import { arrange, bikePositions, emptyMatch, fieldFor, isOver, type MatchScore } from './teams';
@@ -14,6 +15,8 @@ const STALL = Math.round(5 / DT);
 /** Gospodarz ogłasza bieg; sloty ludzi są w kolejności miejsc (gospodarz pierwszy), reszta pól to boty. */
 export interface StartMsg {
   t: 'start';
+  /** wersja symulacji gospodarza; karty sprzed numerów wersji jej nie podają */
+  sim?: number;
   run: number;
   seed: number;
   track: number;
@@ -30,7 +33,7 @@ export interface StartMsg {
 
 export function makeStart(lobby: Lobby, run: number, seed: number): StartMsg {
   const { members, settings } = lobby.state;
-  const base = { t: 'start' as const, run, seed, track: settings.track, level: settings.level };
+  const base = { t: 'start' as const, sim: SIM_VERSION, run, seed, track: settings.track, level: settings.level };
   if (settings.mode === 'mecz') {
     const seats = arrange(members, settings.seats);
     const positions = bikePositions(seats, lobby.state.me);
@@ -61,10 +64,13 @@ export function makeRerun(lobby: Lobby, prev: StartMsg, state: State, run: numbe
 
 export type Match = NonNullable<ReturnType<typeof createMatch>>;
 
-/** null, gdy nas nie ma wśród graczy tego biegu (np. czekaliśmy na wolne pole). */
+/** Czy jedziemy w tym biegu: mamy w nim pole (a nie czekamy na wolne) i liczymy go tak samo jak gospodarz. */
+export const ridesIn = (msg: StartMsg, me: string) => msg.sim === SIM_VERSION && msg.slots.some((s) => s.id === me);
+
+/** null, gdy to nie nasz bieg (`ridesIn`). */
 export function createMatch(lobby: Lobby, msg: StartMsg, cfg: Config) {
+  if (!ridesIn(msg, lobby.state.me)) return null;
   const me = msg.slots.findIndex((s) => s.id === lobby.state.me);
-  if (me < 0) return null;
   const lineup = msg.lineup ?? msg.seed;
   const referee = msg.referee ?? firstRun();
   const session = createRollback({

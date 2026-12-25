@@ -18,6 +18,8 @@ body:has(.page[open]) #screen { visibility: hidden; }
 .page .field-row { display: grid; grid-template-columns: 130px minmax(0, 320px); align-items: center; font-weight: 800; text-transform: uppercase; }
 .page output { display: block; min-height: 1.4em; font-weight: 800; }
 
+.page output .refresh { margin-left: 8px; border: 0; background: #f7d000; color: #141210; }
+
 /* Online: dołączanie i nowy pokój obok siebie */
 .columns2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
 .lane { display: flex; flex-direction: column; gap: 12px; padding: 24px; background: #141210; border: 4px solid #fff; }

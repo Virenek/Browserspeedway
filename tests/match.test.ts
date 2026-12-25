@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Lobby } from '../src/online/lobby';
-import { createMatch, makeRerun, type StartMsg } from '../src/online/match';
+import { createMatch, makeRerun, ridesIn, type StartMsg } from '../src/online/match';
 import { HEARTBEAT } from '../src/online/rollback';
-import { raceConfig } from '../src/sim/version';
+import { raceConfig, SIM_VERSION } from '../src/sim/version';
 import { foul, spread } from './riding';
 
 const cfg = raceConfig('classic', 1);
 const IDLE = { throttle: 0, steer: 0 };
 const msg: StartMsg = {
-  t: 'start', run: 1, seed: 5, track: 0, level: 1, max: 4,
+  t: 'start', sim: SIM_VERSION, run: 1, seed: 5, track: 0, level: 1, max: 4,
   slots: [{ id: 'a', nick: 'Ala' }, { id: 'b', nick: 'Bo' }],
 };
 
@@ -29,6 +29,16 @@ function rooms() {
 }
 
 describe('mecz online', () => {
+  it('nie jedziemy z gospodarzem, który ma inną wersję symulacji albo jej nie podaje', () => {
+    const lobby = { state: { me: 'b' } } as Lobby;
+    const { sim: _, ...old } = msg;
+    expect(ridesIn(msg, 'b')).toBe(true);
+    for (const other of [{ ...msg, sim: SIM_VERSION + 1 }, { ...msg, sim: SIM_VERSION - 1 }, old as StartMsg]) {
+      expect(ridesIn(other, 'b')).toBe(false);
+      expect(createMatch(lobby, other, cfg)).toBeNull();
+    }
+  });
+
   it('gracz, który zamilkł, po kilku sekundach wypada i dowiaduje się o tym po powrocie', () => {
     const { host, guest, asleep } = rooms();
     const run = (match: typeof host, steps: number) => {

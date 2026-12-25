@@ -2,10 +2,10 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Lobby } from '../src/online/lobby';
 import { createMatch, makeStart, type StartMsg } from '../src/online/match';
-import type { PublicRoom } from '../src/online/room';
+import { makeCode, type PublicRoom } from '../src/online/room';
 import { advert, readMeta, type Meta } from '../src/online/wire';
 import { createDriver, driverInput } from '../src/sim/ai/driver';
-import { raceConfig } from '../src/sim/version';
+import { raceConfig, SIM_VERSION } from '../src/sim/version';
 // @ts-expect-error zwykły JS bez typów
 import { startRelay } from './relay-server.mjs';
 
@@ -162,6 +162,105 @@ describe('pokój przez przekaźnik', () => {
     origin = 'https://obca-strona.pl';
     expect(await refused('/lista')).toBe(true);
     origin = ORIGIN;
+  });
+});
+
+describe('różne wersje gry przez przekaźnik', () => {
+  /** Karta z tą samą grą zbudowaną z inną wersją symulacji. */
+  const build = async (sim: number) => {
+    vi.resetModules();
+    vi.doMock('../src/sim/version', async (load) => ({ ...(await load<object>()), SIM_VERSION: sim }));
+    const card = { ...(await import('../src/online/lobby')), ...(await import('../src/online/match')) };
+    vi.doUnmock('../src/sim/version');
+    return card;
+  };
+  const keep = async (l: Promise<Lobby>) => (lobbies.push(await l), lobbies.at(-1)!);
+  /** Karta sprzed numerów wersji: zwykły UUID, a z wiadomości pokazuje tylko czat. */
+  const oldCard = async (code: string, host: boolean) => {
+    const id = crypto.randomUUID();
+    const ws = new BrowserSocket(`${url}/pokoj/${code}?id=${id}&klucz=${crypto.randomUUID()}`);
+    const card = { id, metas: [] as Meta[], heard: [] as any[], close: () => ws.close() };
+    ws.onmessage = ({ data }) => {
+      if (data[0] === '=') card.metas = JSON.parse(data.slice(1));
+      else card.heard.push(JSON.parse(data.slice(1)));
+    };
+    await until('połączenie', () => ws.readyState === ws.OPEN);
+    const match = { heat: 0, score: [0, 0], points: [0, 0, 0, 0] };
+    ws.send(`=${JSON.stringify({ id, nick: 'Stara', joinedAt: 1, host, track: 0, level: 1, max: 4, public: false, mode: 'bieg', seats: [], match })}`);
+    await until('jest w pokoju', () => card.metas.some((m) => m.id === id));
+    return card;
+  };
+  const slots = (l: Lobby) => makeStart(l, 1, 5).slots.map((s) => s.nick);
+
+  it('zgodne wersje dostają pola i jadą', async () => {
+    const a = await create();
+    const b = await join(a.state.code, 'Bo');
+    await until('dwoje', () => nicks(a) === 'Ala Bo');
+    expect([a.state.update, b.state.update]).toEqual([null, null]);
+    const msg = makeStart(a, 1, 5);
+    expect(createMatch(b, msg, raceConfig('classic', 1))).not.toBeNull();
+  });
+
+  it('gość ze starszą wersją nie wchodzi do pokoju, tylko dowiaduje się o nowej', async () => {
+    const a = await create();
+    const older = await build(SIM_VERSION - 1);
+    await expect(older.joinRoom(a.state.code, 'Bo', () => {})).rejects.toBeInstanceOf(older.Outdated);
+    expect(nicks(a)).toBe('Ala');
+    expect(a.state.others).toEqual([]);
+    // także z pełnego pokoju: sama informacja o braku miejsc ukryłaby, że trzeba odświeżyć grę
+    a.configure({ max: 2 });
+    await join(a.state.code, 'Celina');
+    await until('dwoje', () => nicks(a) === 'Ala Celina');
+    await expect(older.joinRoom(a.state.code, 'Bo', () => {})).rejects.toBeInstanceOf(older.Outdated);
+  });
+
+  it('gospodarz ze starszą wersją wraca po odświeżeniu pod ten sam kod, z ustawieniami, a potem goście', async () => {
+    const newer = await build(SIM_VERSION + 1);
+    const a = await create();
+    a.configure({ track: 3, max: 3, mode: 'mecz', seats: [null, null, null, a.state.me] });
+    const { code } = a.state;
+    const b = await join(code, 'Bo');
+    const c = await keep(newer.joinRoom(code, 'Celina', () => {}));
+    await until('gospodarz wie o nowej wersji', () => a.state.update === 'me');
+    expect([b.state.update, c.state.update]).toEqual(['host', 'host']);
+    expect(slots(a).sort()).toEqual(['Ala', 'Bo']);
+    expect(newer.createMatch(c, makeStart(a, 1, 5), raceConfig('classic', 1))).toBeNull();
+
+    const back = JSON.parse(JSON.stringify(a.pause())); // tyle zostaje w pamięci karty
+    await new Promise((r) => setTimeout(r, 3500)); // strona wczytuje się dłużej, niż czekamy na zgubiony zasięg
+    expect([b.state.closed, c.state.closed]).toEqual([false, false]);
+    const a2 = await keep(newer.returnToRoom(back, () => {}));
+    expect(a2.state).toMatchObject({ code, settings: { track: 3, max: 3, mode: 'mecz' } });
+    expect(a2.state.settings.seats[3]).toBe(a2.state.me);
+    await until('Celina jedzie, a Bo ma się odświeżyć', () => c.state.update === 'others' && b.state.update === 'me');
+    expect(nicks(c)).toBe('Ala Celina');
+
+    const b2 = await keep(newer.returnToRoom(b.pause(), () => {}));
+    await until('wszyscy razem', () => [a2, b2, c].every((l) => nicks(l) === 'Ala Bo Celina' && l.state.update === null));
+  }, 20_000);
+
+  it('karta bez numeru wersji nie dostaje pola, a o nowej wersji czyta na czacie', async () => {
+    const a = await create();
+    const old = await oldCard(a.state.code, false);
+    await until('gospodarz ją widzi', () => a.state.update === 'others');
+    expect(slots(a)).toEqual(['Ala']);
+    await until('wiadomość', () => old.heard.length > 0);
+    expect(old.heard[0]).toMatchObject({ t: 'chat', id: a.state.me, text: expect.stringContaining(a.state.code) });
+    expect(old.metas.some((m) => m.id === a.state.me)).toBe(true); // bez tego czat pominąłby nadawcę
+    a.configure({ track: 1 });
+    await until('nowe ustawienia', () => old.metas.some((m) => m.track === 1));
+    expect(old.heard).toHaveLength(1);
+    old.close();
+  });
+
+  it('do gospodarza bez numeru wersji nie wchodzimy, ale zostawiamy mu wiadomość na czacie', async () => {
+    const code = makeCode();
+    const old = await oldCard(code, true);
+    await expect(online.joinRoom(code, 'Bo', () => {})).rejects.toThrow('Gospodarz ma starszą wersję gry.');
+    await until('wiadomość', () => old.heard.length > 0);
+    expect(old.heard[0]).toMatchObject({ t: 'chat', text: expect.stringContaining('Wyszła nowa wersja gry.') });
+    await until('nie zajmujemy pola', () => old.metas.length === 1);
+    old.close();
   });
 });
 

@@ -16,7 +16,7 @@ export const cleanChat = (text: unknown) =>
 
 /** Linia czatu z wiadomości; nick bierzemy z listy obecnych, nie z samej wiadomości. */
 export function chatLine(message: any, members: Member[], me: string): ChatLine | null {
-  if (message?.t !== 'chat') return null;
+  if (message?.t !== 'chat' || message.old) return null; // `old`: tylko dla kart sprzed numerów wersji
   const sender = members.find((m) => m.id === message.id);
   const text = cleanChat(message.text);
   return sender && text ? { nick: sender.nick, text, mine: sender.id === me } : null;
