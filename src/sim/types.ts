@@ -55,8 +55,14 @@ export interface Bike {
   vy: number;
   heading: number; // oś motocykla, rad, CCW
   yawRate: number;
+  /** jak mocno trzyma przednie koło: część jego przyczepności, + ciągnie w lewo */
+  front: number; // -1..1
   /** głębokość skrętu: rośnie, gdy strzałka jest wciśnięta */
   turn: number; // -1..1, dodatnie = w lewo
+  /** jak długo strzałka jest trzymana w tę samą stronę [s] */
+  held: number;
+  /** jak mocno motocykl już leży: idzie za `turn`, a uślizg dopiero za nim */
+  tilt: number; // -1..1, + w lewo
   throttle: number;
   slip: number; // kąt: kierunek ruchu − oś motocykla
   lean: number; // dodatnie = w lewo
@@ -67,6 +73,7 @@ export interface Bike {
   wobble: number; // s do końca zachwiania po kontakcie
   shake: number; // siła ostatniego zachwiania, 0..1
   hitFence: boolean; // ostatnie zachwianie było od bandy
+  gasOff: number; // s, przez które zawodnik po dotknięciu bandy trzyma zamknięty gaz
   scrape: number; // s, przez które widać jeszcze otarcie o bandę
   pushed: number; // s od kontaktu z rywalem, w których wyjazd za linię jest wybaczony
   excluded: boolean; // przekroczona wewnętrzna linia albo decyzja sędziego

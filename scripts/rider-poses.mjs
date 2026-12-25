@@ -32,7 +32,7 @@ const poses = {};
 // jazda na wprost i środek łuku w typowym uślizgu, aż sylwetka się ustali
 for (const [name, slip] of [['prosto', 0], ['skret', -0.6]]) {
   const stance = createStance();
-  const bike = { lean: slip ? 1 : 0, slip, turn: slip ? 0.6 : 0, throttle: 1, overSlip: 0, fallen: false, vx: 25, vy: 0 };
+  const bike = { lean: slip ? 1 : 0, slip, turn: slip ? 0.6 : 0, tilt: slip ? 0.6 : 0, front: 0, throttle: 1, overSlip: 0, fallen: false, vx: 25, vy: 0 };
   for (let i = 0; i < 300; i++) updateStance(stance, bike, 1 / 60);
   model.lean.rotation.x = -stance.lean.x;
   model.front.rotation.y = slip;

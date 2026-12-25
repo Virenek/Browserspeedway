@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createStance, PIVOT, placeBike, updateStance } from '../src/render/stance';
+import { createBike, stepBike } from '../src/sim/bike';
 import { defaultConfig } from '../src/sim/config';
 import { innerRadius, locate } from '../src/sim/track';
 
 const DT = 1 / 60;
 const deg = (v: number) => (v * 180) / Math.PI;
-const straight = { lean: 0, slip: 0, turn: 0, throttle: 1, overSlip: 0, fallen: false, vx: 28, vy: 0 };
-const bend = { ...straight, lean: 1, slip: -0.65, turn: 0.6, vx: 24 }; // 57° równowagi sił jak w symulacji
+const straight = { lean: 0, slip: 0, turn: 0, tilt: 0, front: 0, throttle: 1, overSlip: 0, fallen: false, vx: 28, vy: 0 };
+const bend = { ...straight, lean: 1, slip: -0.65, turn: 0.6, tilt: 0.6, vx: 24 }; // ok. 57° równowagi sił, zbliżone do symulacji
 
 function ride(bike: typeof straight, seconds: number, s = createStance(), dt = DT) {
   const frames = [];
@@ -16,6 +17,28 @@ function ride(bike: typeof straight, seconds: number, s = createStance(), dt = D
   }
   return { s, frames };
 }
+
+/** Prawdziwa jazda z symulacji na otwartej przestrzeni, na pełnym gazie od 83 km/h; kąty w stopniach. */
+function drive(steer: (t: number) => number, seconds: number) {
+  const cfg = defaultConfig();
+  cfg.track.straightWidth = cfg.track.bendWidth = 1e4;
+  cfg.drag.infield = 0;
+  cfg.fall.grassDepth = 1e9;
+  const b = createBike(0, 0, 0);
+  Object.assign(b, { vx: 23, throttle: 1 });
+  const s = createStance();
+  const frames = [];
+  for (let k = 0; k < seconds * 120; k++) {
+    stepBike(b, { throttle: 1, steer: steer(k / 120) }, cfg, 1 / 120);
+    if (k % 2 === 0) continue;
+    updateStance(s, b, DT);
+    const bars = deg(b.slip) + s.bars.x * cfg.wheels.frontPeakDeg;
+    frames.push({ t: (k + 1) / 120, lean: deg(s.lean.x), slip: -deg(b.slip), leg: s.leg, bars });
+  }
+  return frames;
+}
+/** Stukanie w lewo: `on` sekund wciśnięcia co `every` sekund. */
+const tapping = (on: number, every: number) => (t: number) => (t % every < on ? -1 : 0);
 
 describe('sylwetka w czasie jazdy', () => {
   it('w łuku motocykl leży tak jak na nagraniach, a tułów mocniej niż on', () => {
@@ -27,26 +50,58 @@ describe('sylwetka w czasie jazdy', () => {
   });
 
   it('w głębszym uślizgu leży niżej', () => {
-    const shallow = ride({ ...bend, slip: -0.4 }, 3).s.lean.x;
-    const deepSlide = ride({ ...bend, slip: -0.8 }, 3).s.lean.x;
-    expect(deg(deepSlide - shallow)).toBeGreaterThan(4);
+    const shallow = drive(tapping(0.17, 0.33), 3).at(-1)!;
+    const deepSlide = drive(() => -1, 3).at(-1)!;
+    expect(deepSlide.slip).toBeGreaterThan(shallow.slip + 10);
+    expect(deepSlide.lean).toBeGreaterThan(shallow.lean + 4);
   });
 
-  it('kontra w prawo prostuje motocykl, a nie kładzie go na drugi bok', () => {
-    const { s } = ride({ ...straight, lean: -0.9, slip: 0.35, turn: -0.4 }, 2);
-    expect(deg(s.lean.x)).toBeGreaterThan(-12);
-    expect(s.leg).toBeLessThan(0.05);
+  it('w prawo motocykl skręca głównie pochyleniem, a noga zostaje na podnóżku', () => {
+    const { lean, slip, leg } = drive(() => 1, 1.2).at(-1)!;
+    expect(lean).toBeLessThan(-15);
+    expect(lean).toBeGreaterThan(-32);
+    expect(Math.abs(slip)).toBeLessThan(Math.abs(lean) - 5);
+    expect(leg).toBeLessThan(0.05);
+  });
+
+  it('w obie strony najpierw się kładzie, a dopiero potem ucieka mu tył', () => {
+    for (const side of [-1, 1]) {
+      const { lean, slip } = drive(() => side, 0.3).at(-1)!;
+      expect(Math.abs(lean)).toBeGreaterThan(5);
+      expect(Math.abs(slip)).toBeLessThan(Math.abs(lean) - 2);
+    }
+  });
+
+  it('stukanie w strzałkę nim nie buja, ale nadal skręca', () => {
+    const once = drive((t) => (t < 0.1 ? -1 : 0), 1).map((f) => f.lean);
+    expect(Math.max(...once)).toBeGreaterThan(1.5);
+    expect(Math.max(...once)).toBeLessThan(5);
+    const late = drive(tapping(0.12, 0.3), 3).filter((f) => f.t > 1.5).map((f) => f.lean);
+    expect(Math.max(...late) - Math.min(...late)).toBeLessThan(2);
+  });
+
+  it('stukanie nie buja nim także w łuku', () => {
+    const tap = tapping(0.2, 0.4);
+    const late = drive((t) => (t < 0.8 ? -1 : tap(t)), 5).filter((f) => f.t > 3).map((f) => f.lean);
+    expect(Math.min(...late)).toBeGreaterThan(15);
+    expect(Math.max(...late) - Math.min(...late)).toBeLessThan(4.5);
+  });
+
+  it('stukanie nie szarpie kierownicą', () => {
+    const bars = drive(tapping(0.12, 0.3), 3).map((f) => f.bars);
+    const speed = bars.slice(1).map((v, i) => Math.abs(v - bars[i]) / DT);
+    expect(Math.max(...speed)).toBeLessThan(50); // stopni na sekundę
   });
 
   it('noga schodzi, zanim motocykl się położy, i wraca później, niż on wstanie', () => {
-    const { s, frames } = ride(bend, 3);
-    const half = (key: 'leg' | 'lean') => frames.findIndex((f) => f[key] > frames.at(-1)![key] / 2);
+    const frames = drive((t) => (t < 1.5 ? -1 : 0), 4.5);
+    const full = frames.filter((f) => f.t <= 1.5).at(-1)!;
+    const half = (key: 'leg' | 'lean') => frames.findIndex((f) => f[key] > full[key] / 2);
     expect(half('leg')).toBeLessThan(half('lean'));
-    const full = s.lean.x;
-    const out = ride(straight, 3, s).frames;
-    expect(out.findIndex((f) => f.leg < 0.5)).toBeGreaterThan(out.findIndex((f) => f.lean < full / 2) - 3);
+    const out = frames.filter((f) => f.t > 1.5);
+    expect(out.findIndex((f) => f.leg < 0.5)).toBeGreaterThan(out.findIndex((f) => f.lean < full.lean / 2) - 3);
     expect(out.at(-1)!.leg).toBeLessThan(0.02);
-    expect(Math.abs(deg(out.at(-1)!.lean))).toBeLessThan(1);
+    expect(Math.abs(out.at(-1)!.lean)).toBeLessThan(1);
   });
 
   it('przy upadku motocykl kładzie się płynnie', () => {

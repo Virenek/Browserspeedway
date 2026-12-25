@@ -9,22 +9,28 @@ export function createPanel(cfg: Config, onTrackChange: () => void, volume: Reco
     folder.add(obj as Record<string, number>, key, min, max).name(name);
 
   const turn = gui.addFolder('Skręt');
-  add(turn, cfg.turn, 'fastRate', 0.2, 3, 'pogłębianie');
+  add(turn, cfg.turn, 'inRate', 1, 8, 'pogłębianie');
   add(turn, cfg.turn, 'softDepth', 0.3, 1, 'próg zwolnienia');
   add(turn, cfg.turn, 'slowRate', 0, 0.3, 'dalsze pogłębianie');
-  add(turn, cfg.turn, 'releaseRate', 0.5, 8, 'prostowanie');
+  add(turn, cfg.turn, 'outRate', 1, 8, 'prostowanie');
   add(turn, cfg.turn, 'counterRate', 0.5, 10, 'kontra →');
   add(turn, cfg.turn, 'maxRight', 0, 1, 'maks. w prawo');
   add(turn, cfg.handling, 'maxSlipDeg', 30, 80, 'maks. uślizg °');
   add(turn, cfg.handling, 'slipResponse', 1, 12, 'reakcja uślizgu');
   add(turn, cfg.handling, 'yawResponse', 2, 25, 'reakcja obrotu');
 
+  add(turn, cfg.turn, 'tap', 0, 1, 'siła stuknięcia');
+  add(turn, cfg.wheels, 'tiltRate', 1, 10, 'pochylanie przy stukaniu');
+  add(turn, cfg.wheels, 'drop', 0.4, 1.2, 'gaz zarzuca tyłem');
+  add(turn, cfg.wheels, 'hands', 8, 40, 'szybkość kontry');
+  add(turn, cfg.wheels, 'inertia', 0.08, 0.4, 'bezwładność obrotu');
+
   const drive = gui.addFolder('Silnik i przyczepność').close();
   add(drive, cfg.engine, 'powerPerMass', 80, 400, 'moc / masa');
   add(drive, cfg.engine, 'maxAccel', 4, 20, 'maks. przysp.');
   add(drive, cfg.engine, 'lag', 0.01, 0.5, 'bezwładność gazu');
   add(drive, cfg.tyre, 'mu', 0.6, 2.2, 'przyczepność');
-  add(drive, cfg.tyre, 'peakSlipDeg', 10, 60, 'uślizg szczytowy °');
+  add(drive, cfg.tyre, 'peakSlipDeg', 10, 90, 'uślizg szczytowy °');
   add(drive, cfg.tyre, 'scrub', 0, 1, 'hamowanie ślizgiem');
   add(drive, cfg.drag, 'air', 0.002, 0.02, 'opór powietrza');
 
@@ -45,6 +51,7 @@ export function createPanel(cfg: Config, onTrackChange: () => void, volume: Reco
   const fence = gui.addFolder('Banda').close();
   add(fence, cfg.fence, 'touchSpeed', 0.5, 6, 'uderzenie od m/s');
   add(fence, cfg.fence, 'scrapeDecel', 0, 12, 'tarcie o bandę');
+  add(fence, cfg.fence, 'gasOff', 0, 0.6, 'bez gazu po dotknięciu s');
   add(fence, cfg.fence, 'hitSlow', 0, 0.8, 'strata prędkości');
 
   const track = gui.addFolder('Tor').close();
