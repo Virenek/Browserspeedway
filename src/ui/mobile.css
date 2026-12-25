@@ -45,6 +45,17 @@ html.touch #net { top: 92px !important; }
   html.phone .page[open] { visibility: hidden; }
   html.phone .page::backdrop { background: none; }
 }
+/* w aplikacji Facebooka: strzałka do menu z trzema kropkami w rogu */
+#rotate .to-menu { position: absolute; right: 16px; top: max(12px, env(safe-area-inset-top)); color: #f7d000; animation: to-menu 0.7s ease-in-out infinite alternate; }
+#rotate.bottom .to-menu { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); scale: 1 -1; }
+@keyframes to-menu { to { transform: translate(8px, -8px); } }
+@media (prefers-reduced-motion: reduce) { #rotate .to-menu { animation: none; } }
+/* miejsce na strzałkę, żeby na małym telefonie nie weszła na tekst */
+html.phone #rotate.in-app { justify-content: safe center; gap: 14px; padding-top: calc(96px + env(safe-area-inset-top)); overflow: auto; }
+html.phone #rotate.in-app.bottom { padding-top: 24px; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+#rotate.in-app h2 { font-size: 34px; }
+#rotate.in-app p { margin: 0; line-height: 1.5; }
+#rotate ol { display: flex; flex-direction: column; gap: 8px; max-width: 320px; margin: 0; padding-left: 28px; font-size: 18px; line-height: 1.4; text-align: left; }
 #rotate h2, #iphone h2 { margin: 0; font: 400 40px/1.1 Anton, Impact, sans-serif; text-transform: uppercase; }
 #iphone { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; padding: 12px 24px max(20px, env(safe-area-inset-bottom)); background: #14121099; color: #fff; font-family: Archivo, system-ui, sans-serif; }
 #iphone > div { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; max-height: 100%; overflow: auto; padding: 12px; background: #141210; border: 3px solid #fff; }
