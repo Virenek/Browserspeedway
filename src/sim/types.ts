@@ -5,7 +5,7 @@ export interface Input {
 }
 
 /** Czym zawinił: najechał od tyłu, zjechał na jadącego obok, zajechał drogę. */
-export type Fault = 'rear' | 'side' | 'cut';
+export type Fault = 'rear' | 'side' | 'cut' | 'pass';
 
 /** Ostatni mocniejszy kontakt z rywalem; obiektu się nie zmienia, tylko podmienia. */
 export interface Contact {
@@ -79,6 +79,8 @@ export interface Bike {
   excluded: boolean; // przekroczona wewnętrzna linia albo decyzja sędziego
   /** odległość od krawężnika uśredniona z ostatniej chwili: po niej widać, kto zjechał w bok */
   lane: number;
+  /** `distance` uśrednione tak samo: po nim widać, kto przed chwilą był z tyłu */
+  trail: number;
   /** nie bierze udziału w tej powtórce: motocykla nie ma na torze */
   absent: boolean;
   /** leży nie z własnej winy, więc zachowuje miejsce, które miał (0 = pierwsze) */

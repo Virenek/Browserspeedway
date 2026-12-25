@@ -1,5 +1,5 @@
-/** Ustawianie motocykli do testów sędziego: wszyscy na przeciwległej prostej toru klasycznego. */
-import { trackLength } from '../src/sim/track';
+/** Ustawianie motocykli do testów sędziego: przeciwległa prosta toru klasycznego i drugi łuk za nią. */
+import { pointOnTrack, trackLength } from '../src/sim/track';
 import type { Fault, State } from '../src/sim/types';
 import { raceConfig } from '../src/sim/version';
 
@@ -14,14 +14,19 @@ export function spread(state: State) {
 }
 
 /**
- * Jazda w stronę −x. `x`: im mniejszy, tym dalej z przodu; `offset`: od krawężnika;
- * `out`: prędkość w stronę bandy; `was`: odległość od krawężnika przed chwilą.
+ * Jazda w stronę −x. `x`: im mniejszy, tym dalej z przodu, a poniżej −40 już w łuku; `offset`: od krawężnika;
+ * `out`: prędkość w stronę bandy; `was`: odległość od krawężnika przed chwilą;
+ * `behind`: ile metrów był przed chwilą za obecnym miejscem (domyślnie tyle, ile wynika z prędkości).
  */
-export function put(state: State, i: number, at: { x: number; offset: number; v?: number; out?: number; was?: number; lap?: number }) {
-  const { x, offset, v = 20, out = 0, was = offset, lap = 1 } = at;
+export function put(state: State, i: number, at: { x: number; offset: number; v?: number; out?: number; was?: number; behind?: number; lap?: number }) {
+  const { x, offset, v = 20, out = 0, was = offset, behind = v / 2, lap = 1 } = at;
+  const distance = trackLength(cfg) * (lap + 0.5) - x;
+  const place = pointOnTrack(cfg, distance / trackLength(cfg), offset);
+  const [tx, ty] = [Math.cos(place.heading), Math.sin(place.heading)]; // wzdłuż toru; w stronę bandy: (ty, −tx)
+  const [vx, vy] = [v * tx + out * ty, v * ty - out * tx];
   Object.assign(state.bikes[i]!, {
-    x, y: cfg.track.radius - 1 + offset, vx: -v, vy: out, heading: Math.atan2(out, -v), lane: was,
-    distance: trackLength(cfg) * (lap + 0.5) - x, nextGate: 3, lapTimes: Array(lap).fill(15), throttle: 1,
+    x: place.x, y: place.y, vx, vy, heading: Math.atan2(vy, vx), lane: was,
+    distance, trail: distance - behind, nextGate: 3, lapTimes: Array(lap).fill(15), throttle: 1,
   });
 }
 

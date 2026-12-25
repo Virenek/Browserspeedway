@@ -10,7 +10,7 @@ export function createBike(x: number, y: number, heading: number): Bike {
   return {
     x, y, vx: 0, vy: 0, heading, yawRate: 0, front: 0, turn: 0, held: 0, tilt: 0,
     throttle: 0, slip: 0, lean: 0, overSlip: 0, fallen: false, grip: 1, wobble: 0, shake: 0, hitFence: false, scrape: 0, gasOff: 0, pushed: 0, excluded: false,
-    lane: 0, absent: false, placed: null, contact: null, contactLeft: 0,
+    lane: 0, trail: 0, absent: false, placed: null, contact: null, contactLeft: 0,
     nextGate: 1, lapTimes: [], finishTime: null, distance: 0,
   };
 }
