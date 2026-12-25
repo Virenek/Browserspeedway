@@ -6,6 +6,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { Leg } from './launch';
 import type { Suit } from '../ui/riders';
 import { fuse, gearMaterial, type Finish, type Painted } from './gear';
+import type { Look } from './livery';
 import { PIECES, suitMaterial } from './suit';
 
 /**
@@ -146,7 +147,7 @@ const JOINT_BONE: Record<Exclude<Joint, 'head'>, string> = {
   kneeL: 'calf_l', kneeR: 'calf_r', footL: 'foot_l', footR: 'foot_r',
 };
 
-export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture): Rider {
+export function createRider({ color: helmetColor, suit, env, paintScale, shade }: Look): Rider {
   const root = new THREE.Group();
   const color = new THREE.Color(helmetColor);
 
@@ -174,7 +175,9 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
       body.scale.setScalar(SCALE);
       body.traverse((o) => {
         if (o instanceof THREE.SkinnedMesh) {
-          o.material = suitMaterial(color, suit);
+          const cloth = suitMaterial(color, suit, paintScale);
+          shade?.receive(cloth);
+          o.material = cloth;
           o.frustumCulled = false; // sfera obcinania pochodzi z pozy spoczynkowej
           if (o.morphTargetDictionary && 'skret' in o.morphTargetDictionary) shaped.push(o);
         }
@@ -192,25 +195,41 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
       seatZ = body.position.z;
       // kask jedzie osobno: stawiamy go na głowie po ułożeniu pozy
       const shell = body.getObjectByName('kask')!;
-      const painted = fuse(shell.getObjectByName('skorupa_kasku')!, helmetFinish(color, suit), gearMaterial(env, null, helmetPaint(color, suit)));
+      const lacquer = gearMaterial(env, null, helmetPaint(color, suit));
+      shade?.receive(lacquer);
+      const painted = fuse(shell.getObjectByName('skorupa_kasku')!, helmetFinish(color, suit), lacquer);
       painted.geometry.userData.own = true; // reszta geometrii jest wspólna dla wszystkich
       shell.rotation.y = Math.PI / 2;
       shell.scale.setScalar(SCALE);
       helmet.add(shell);
       root.add(body);
+      root.updateWorldMatrix(true, true);
       headRest.copy(worldQ(root).invert().multiply(worldQ(bone('Head'))));
     })
     .catch((e) => console.error('Nie udało się wczytać modelu zawodnika', e));
 
   const bone = (name: string) => bones.get(name)!;
-  const worldPos = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
+  /*
+   * Położenia czytamy wprost z macierzy świata: poza sama je odświeża, zanim się przydadzą. Wbudowane
+   * getWorldPosition i localToWorld liczą za każdym razem od nowa wszystkich rodziców, a tu pytań są setki.
+   */
+  const worldPos = (o: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+  const [placed, scaled] = [new THREE.Vector3(), new THREE.Vector3()];
+  const worldQ = (o: THREE.Object3D) => {
+    const q = new THREE.Quaternion();
+    o.matrixWorld.decompose(placed, q, scaled);
+    return q;
+  };
+  const toWorld = (o: THREE.Object3D, v: THREE.Vector3) => v.applyMatrix4(o.matrixWorld);
+  const inverse = new THREE.Matrix4();
+  const toLocal = (o: THREE.Object3D, v: THREE.Vector3) => v.applyMatrix4(inverse.copy(o.matrixWorld).invert());
 
-  /** Obrót kości o kwaternion podany w układzie świata. */
-  const turn = (o: THREE.Object3D, q: THREE.Quaternion) => {
-    const world = o.getWorldQuaternion(new THREE.Quaternion());
-    const parent = o.parent!.getWorldQuaternion(new THREE.Quaternion());
+  /** Obrót kości o kwaternion podany w układzie świata; `below`: od razu odśwież wszystko, co z niej wyrasta. */
+  const turn = (o: THREE.Object3D, q: THREE.Quaternion, below = true) => {
+    const world = worldQ(o);
+    const parent = worldQ(o.parent!);
     o.quaternion.copy(parent.invert().multiply(q).multiply(world));
-    o.updateWorldMatrix(false, true);
+    o.updateWorldMatrix(false, below);
   };
 
   const aim = (o: THREE.Object3D, child: THREE.Object3D, target: THREE.Vector3) => {
@@ -258,7 +277,7 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
 
   /** Dłoń zamyka się na manetce: knykcie do przodu, palce zgięte, kciuk od spodu. */
   const hold = (s: 'l' | 'r', z: number, grips: THREE.Object3D) => {
-    const frame = grips.getWorldQuaternion(new THREE.Quaternion());
+    const frame = worldQ(grips);
     const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(frame).normalize();
     const hand = bone(`hand_${s}`);
     const at = (name: string) => worldPos(bone(`${name}_${s}`));
@@ -281,15 +300,13 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
     aim(bone(`thumb_02_${s}`), bone(`thumb_03_${s}`), thumb(0.013, 0.032, 0));
   };
 
-  const worldQ = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion());
-
   function remember() {
     last = {} as Pose;
     for (const joint of JOINTS)
       last[joint] = worldPos(joint === 'head' ? helmet : bone(JOINT_BONE[joint]));
-    const inverse = worldQ(bone('Head')).invert();
-    helmetOffset.copy(last.head).sub(worldPos(bone('Head'))).applyQuaternion(inverse);
-    helmetTurn.copy(inverse).multiply(worldQ(helmet));
+    const back = worldQ(bone('Head')).invert();
+    helmetOffset.copy(last.head).sub(worldPos(bone('Head'))).applyQuaternion(back);
+    helmetTurn.copy(back).multiply(worldQ(helmet));
   }
 
   /** Układa szkielet według punktów ragdolla. */
@@ -335,7 +352,7 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
       limb(bone(`thigh_${s}`), bone(`calf_${s}`), bone(`foot_${s}`), knee, foot, kneecap);
     }
     const head = worldQ(bone('Head'));
-    helmet.position.copy(root.parent!.worldToLocal(helmetOffset.clone().applyQuaternion(head).add(worldPos(bone('Head')))));
+    helmet.position.copy(toLocal(root.parent!, helmetOffset.clone().applyQuaternion(head).add(worldPos(bone('Head')))));
     helmet.quaternion.copy(worldQ(root).invert().multiply(head).multiply(helmetTurn));
   }
 
@@ -379,20 +396,22 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
       body.position.z = seatZ - 0.06 * hang - 0.08 * sway; // biodra kontrują tułów
       body.position.y = seatY + bob - 0.015 * t; // w złożeniu pochylony tułów unosi pośladki
       lean.updateWorldMatrix(true, true);
-      const frame = lean.getWorldQuaternion(new THREE.Quaternion());
+      const frame = worldQ(lean);
       const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(frame);
       const axes = [dir(0, 0, 1), dir(1, 0, 0), dir(0, 1, 0)] as const;
       const spin = new THREE.Quaternion();
-      // kręgosłup: jeden złożony obrót na kość, bo każdy przelicza cały szkielet nad nią
+      // kręgosłup: jeden złożony obrót na kość; ręce i głowa, które z niego wyrastają, odświeżają się raz na końcu
       for (const [name, bend, share, side, dive, knock] of SPINE) {
         // w łuku tułów kładzie się do środka bardziej niż motocykl, a barki idą za wzrokiem;
         // przy ruszaniu pierś schodzi nad kierownicę, a po zderzeniu tułów leci osobno
         const angles = [bend - tuck * share - dive * crouch, knock * sway - hang * side, 0.45 * gaze * share];
         const q = new THREE.Quaternion();
         angles.forEach((angle, i) => q.premultiply(spin.setFromAxisAngle(axes[i]!, angle)));
-        turn(bone(name), q);
+        bone(name).updateWorldMatrix(false, false);
+        turn(bone(name), q, false);
       }
-      const grip = (z: number) => grips.localToWorld(new THREE.Vector3(GRIP.x, GRIP.y, GRIP.z * z).sub(origin));
+      bone('pelvis').updateWorldMatrix(false, true);
+      const grip = (z: number) => toWorld(grips, new THREE.Vector3(GRIP.x, GRIP.y, GRIP.z * z).sub(origin));
       lend('l', grip(-1));
       lend('r', grip(1));
       // kask trzyma się blisko pionu, z lekkim przechyłem w łuk, i patrzy tam, gdzie zawodnik jedzie
@@ -403,25 +422,25 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
       turn(bone('Head'), facing.multiply(worldQ(bone('Head')).invert()));
 
       const ground = lean.parent!;
-      const heading = ground.getWorldQuaternion(new THREE.Quaternion());
+      const heading = worldQ(ground);
       // lewa strona motocykla to −z
       for (const [s, z] of [['l', -1], ['r', 1]] as const) {
-        const foot = lean.localToWorld(new THREE.Vector3(PEG.x, PEG.y, PEG.z * z));
+        const foot = toWorld(lean, new THREE.Vector3(PEG.x, PEG.y, PEG.z * z));
         // kolana po obu stronach zbiornika, mniej więcej nad stopami
         const knee = dir(1, 0.6, s === 'r' ? 0.02 + 0.3 * t : -0.02);
         const out = s === 'l' ? leg : 0;
         if (out > 0) {
           // stalowy but sunie po torze obok i przed siodłem
-          const hip = ground.worldToLocal(worldPos(bone('thigh_l')));
-          const slide = ground.localToWorld(new THREE.Vector3(hip.x + 0.5 * stride, 0.1, hip.z - 0.2));
+          const hip = toLocal(ground, worldPos(bone('thigh_l')));
+          const slide = toWorld(ground, new THREE.Vector3(hip.x + 0.5 * stride, 0.1, hip.z - 0.2));
           foot.lerp(slide, out);
           knee.lerp(dir(1, 0.6, -0.3), out);
         }
         const trail = legs?.[s === 'l' ? 0 : 1];
         if (trail && trail.k > 0) {
           // ruszanie: stopy za zawodnikiem, tuż nad torem, czubki w dół
-          const hip = ground.worldToLocal(worldPos(bone(`thigh_${s}`)));
-          foot.lerp(ground.localToWorld(new THREE.Vector3(hip.x - trail.back, trail.height, trail.out * z)), trail.k);
+          const hip = toLocal(ground, worldPos(bone(`thigh_${s}`)));
+          foot.lerp(toWorld(ground, new THREE.Vector3(hip.x - trail.back, trail.height, trail.out * z)), trail.k);
           knee.lerp(dir(1, -0.2, 0.25 * z), trail.k);
         }
         reach(`thigh_${s}`, `calf_${s}`, `foot_${s}`, foot, knee);
@@ -437,8 +456,8 @@ export function createRider(helmetColor: string, suit: Suit, env?: THREE.Texture
         hold(s, z, grips);
       }
       // środek kasku leży wzdłuż osi głowy, więc przy przechyle głowa z niego nie ucieka
-      const up = new THREE.Vector3(0, 0.065, 0).applyQuaternion(bone('Head').getWorldQuaternion(new THREE.Quaternion()));
-      helmet.position.copy(lean.worldToLocal(worldPos(bone('Head')).add(up))).x += 0.015;
+      const up = new THREE.Vector3(0, 0.065, 0).applyQuaternion(worldQ(bone('Head')));
+      helmet.position.copy(toLocal(lean, worldPos(bone('Head')).add(up))).x += 0.015;
       helmet.visible = true;
       lean.updateWorldMatrix(true, true);
       remember();

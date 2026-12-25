@@ -8,8 +8,8 @@ import { innerRadius, pointOnTrack, trackLength, widthAt } from '../sim/track';
  * Kolory nawierzchni zmierzone z nagrań z zawodów i przeliczone przez światło gry: suchy,
  * wyślizgany wierzch i wilgotny, sypki materiał spod spodu. Z nich biorą się też pył, szpryca i brud.
  */
-const DRY = 0xd3ba9a;
-const MOIST = 0x9e7a5c;
+const DRY = 0xc0a98c;
+const MOIST = 0x8d6d52;
 /** Nawierzchnia o wilgotności `moisture` (0 sucha, 1 mokra), rozjaśniona `light` razy. */
 export function shale(moisture: number, light = 1): THREE.Color {
   return new THREE.Color(DRY).lerp(new THREE.Color(MOIST), moisture).multiplyScalar(light);

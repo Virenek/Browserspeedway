@@ -28,7 +28,7 @@ klawiszem R. Turniej zapisuje się w przeglądarce po każdym biegu.
 
 ## Grafika
 W ustawieniach biegu: **Auto**, **Niska**, **Średnia**, **Wysoka** (`src/render/quality.ts`). Poziomy zmieniają
-tylko wygląd: rozdzielczość, cienie, szprycę, gęstość publiczności i drzew. Auto zaczyna od poziomu
+tylko wygląd: rozdzielczość, cienie, szprycę, ostrość malowania, gęstość publiczności i drzew. Auto zaczyna od poziomu
 dobranego do sprzętu (telefon: niski), a gdy w biegu spada płynność, schodzi niżej.
 
 Sędziowie pokazują sygnały według dodatku FIM do wyścigów torowych: kierownik startu flagę żółtą
@@ -152,6 +152,7 @@ z `rider.glb`, a barwy, szwy i nadruki każdego zawodnika nakłada gra (`src/ren
 
 Cień motocykla z zawodnikiem na średniej i wysokiej jakości daje mapa cieni (`src/render/light.ts`),
 a na niskiej jego sylwetka rysowana na torze (`src/render/groundShadow.ts`).
+Cień dachu, wysokich trybun i masztów jest nieruchomy: rysuje się raz przy wczytaniu toru (`src/render/stadiumShade.ts`).
 
 Model motocykla powstaje z samego skryptu (`blender` musi być w PATH albo trzeba podać pełną ścieżkę);
 zawodnik i publiczność z surowych plików w `assets-src/` (poza gitem; adresy w nagłówkach skryptów):

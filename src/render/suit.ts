@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Pattern, Suit } from '../ui/riders';
-import { DIRT, NOISE } from './gear';
+import { DIRT, NOISE, RIM } from './gear';
 import { inkOn, PRINTS, suitAtlas } from './livery';
 
 const PATTERNS: Pattern[] = ['sleeves', 'halves', 'chevron', 'stripes'];
@@ -201,11 +201,11 @@ const COLOR = /* glsl */ `
  * Cały strój maluje shader z pozycji w pozie spoczynkowej, więc panele mają ostre krawędzie z każdej
  * odległości, a z tekstury biorą się tylko napisy. Obrys plastronu jak w scripts/rider.py.
  */
-export function suitMaterial(helmet: THREE.Color, suit: Suit) {
+export function suitMaterial(helmet: THREE.Color, suit: Suit, paintScale?: number) {
   const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide });
   material.name = 'stroj';
-  const atlas = suitAtlas({ color: `#${helmet.getHexString()}`, suit });
-  material.userData.atlas = atlas; // podgląd w Profilu zwalnia ją po przemalowaniu
+  const atlas = suitAtlas({ color: `#${helmet.getHexString()}`, suit, paintScale });
+  material.userData.atlas = atlas; // zwalnia ją disposeBike
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       mainColor: { value: new THREE.Color(suit.main) },
@@ -224,6 +224,7 @@ export function suitMaterial(helmet: THREE.Color, suit: Suit) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${DECLARE}`)
       .replace('#include <color_fragment>', COLOR)
+      .replace('#include <aomap_fragment>', RIM)
       .replace(
         '#include <normal_fragment_maps>',
         `// fałdy łapią światło: normalna odchylona o nachylenie, jak w mapie wypukłości

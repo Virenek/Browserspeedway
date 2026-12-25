@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { SUN } from './light';
+import { SHADE_UV, type StadiumShade } from './stadiumShade';
+import { lookAlongSun, shadowOf, silhouettes } from './sunProjection';
 
 /*
  * Cień motocykla z zawodnikiem bez map cieni, dla niskiej jakości i telefonów. Sylwetka rzutowana
@@ -10,8 +11,8 @@ import { SUN } from './light';
 const BIKES = 4;
 const CELL = 256; // px na motocykl; komórki leżą 2 × 2
 const REACH = 2.2; // m od środka komórki: tyle zajmuje motocykl razem z cieniem
-const SKEW = { x: SUN.x / SUN.y, z: SUN.z / SUN.y }; // m przesunięcia cienia na metr wysokości
-const MIDDLE = 0.85; // wysokość, której cień trafia w środek komórki
+const MIDDLE = shadowOf(0.85); // cień rzeczy na tej wysokości trafia w środek komórki
+const ROOFED = 0.7; // o tyle słabszy jest cień motocykla pod dachem, gdzie słońca jest mało
 
 /** Materiały, które rzucają cień: motocykl, kask i strój; bez styku opon. */
 const CASTS = new Set(['sprzet', 'stroj']);
@@ -29,7 +30,7 @@ export interface ShadowSource {
   hips(): THREE.Vector3 | undefined;
 }
 
-export function createGroundShadows() {
+export function createGroundShadows(shade: StadiumShade) {
   const target = new THREE.WebGLRenderTarget(CELL * 2, CELL * 2, {
     depthBuffer: false,
     generateMipmaps: true,
@@ -37,14 +38,8 @@ export function createGroundShadows() {
   });
   target.scissorTest = true;
 
-  const stage = () => {
-    const scene = new THREE.Scene();
-    scene.matrixWorldAutoUpdate = false; // części mają już policzone położenie w prawdziwej scenie
-    scene.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false });
-    return scene;
-  };
-  const plain = stage();
-  const skinned = stage();
+  const plain = silhouettes();
+  const skinned = silhouettes();
   const camera = new THREE.Camera();
   camera.matrixWorldAutoUpdate = false;
 
@@ -63,19 +58,24 @@ export function createGroundShadows() {
   const mesh = new THREE.Mesh(
     geometry,
     new THREE.ShaderMaterial({
-      uniforms: { map: { value: target.texture } },
+      uniforms: { map: { value: target.texture }, ...shade.uniforms },
       vertexShader: /* glsl */ `
+        uniform vec2 shadeHalf;
         varying vec2 vUv;
+        varying vec2 vShade;
         varying float vFar;
         void main() {
           vUv = uv;
+          vShade = ${SHADE_UV('position')};
           vec4 mv = modelViewMatrix * vec4(position, 1.0);
           vFar = clamp(-mv.z / 420.0, 0.0, 1.0);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D map;
+        uniform sampler2D shadeMap;
         varying vec2 vUv;
+        varying vec2 vShade;
         varying float vFar;
         void main() {
           float light = 0.0;
@@ -83,8 +83,10 @@ export function createGroundShadows() {
             float a = float(i) * 1.5708 + 0.6;
             light += texture2D(map, vUv + vec2(cos(a), sin(a)) * ${(1.1 / (CELL * 2)).toFixed(5)}).r;
           }
+          float roofed = ${ROOFED} * (1.0 - texture2D(shadeMap, vShade).r);
+          float fade = max(light * 0.25, max(vFar, roofed));
           // w cieniu zostaje samo światło nieba, dlatego jest chłodniejszy
-          gl_FragColor = vec4(mix(vec3(0.56, 0.61, 0.68), vec3(1.0), max(light * 0.25, vFar)), 1.0);
+          gl_FragColor = vec4(mix(vec3(0.48, 0.53, 0.6), vec3(1.0), fade), 1.0);
         }`,
       transparent: true,
       depthWrite: false,
@@ -125,14 +127,7 @@ export function createGroundShadows() {
     // modele doczytują się w tle; dopóki czegoś brakuje, zbieramy części od nowa
     if (!caster?.plain.length || !caster.skinned.length) casters.set(model.lean, (caster = collect(model.lean)));
     const { x, z, half } = centres[i]!;
-    // rzut wzdłuż słońca na y = 0; wysokość idzie w głębię tylko po to, żeby zmieścić się w bryle widzenia
-    camera.projectionMatrix.set(
-      1 / half, -SKEW.x / half, 0, -x / half,
-      0, SKEW.z / half, -1 / half, z / half,
-      0, 0.1, 0, -0.5,
-      0, 0, 0, 1,
-    );
-    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    lookAlongSun(camera, x, z, half, half);
     target.viewport.set((i % 2) * CELL, (i >> 1) * CELL, CELL, CELL);
     target.scissor.copy(target.viewport);
     model.root.updateMatrixWorld();
@@ -160,8 +155,8 @@ export function createGroundShadows() {
         const apart = Math.max(0, Math.hypot(rider.x - at.x, rider.z - at.z) - 0.8);
         const mix = apart > 0 ? 0.5 : 0;
         const c = centres[i]!;
-        c.x = at.x + (rider.x - at.x) * mix - SKEW.x * MIDDLE;
-        c.z = at.z + (rider.z - at.z) * mix - SKEW.z * MIDDLE;
+        c.x = at.x + (rider.x - at.x) * mix + MIDDLE.x;
+        c.z = at.z + (rider.z - at.z) * mix + MIDDLE.z;
         c.half = Math.min(7, REACH + apart * 0.6);
         for (let k = 0; k < 4; k++) corners.setXYZ(i * 4 + k, c.x + (k % 2 ? 1 : -1) * c.half, 0.012, c.z - (k >> 1 ? 1 : -1) * c.half);
       }

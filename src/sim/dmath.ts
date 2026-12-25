@@ -23,7 +23,7 @@ function cosCore(r: number) {
 function sinQuarter(x: number, quarter: number) {
   const k = Math.round(x / HALF_PI);
   const r = x - k * PIO2_HI - k * PIO2_LO;
-  const q = (((k + quarter) % 4) + 4) % 4;
+  const q = (k + quarter) & 3; // reszta z dzielenia przez 4, także dla ujemnych
   if (q === 0) return sinCore(r);
   if (q === 1) return cosCore(r);
   if (q === 2) return -sinCore(r);

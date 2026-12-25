@@ -1,6 +1,6 @@
 /** Obracany podgląd zawodnika na motocyklu (ekran Profil): te same modele i malowanie co na torze. */
 import * as THREE from 'three';
-import { createBikeModel, type BikeModel } from './bikeModel';
+import { createBikeModel, disposeBike, type BikeModel } from './bikeModel';
 import { createSurroundings } from './light';
 import type { Look } from './livery';
 
@@ -41,20 +41,6 @@ export function createPreview(canvas: HTMLCanvasElement) {
   canvas.addEventListener('pointerup', () => (dragX = null));
   canvas.addEventListener('pointercancel', () => (dragX = null));
 
-  /** Farby i nadruki są osobne dla każdego modelu; geometria jest wspólna z torem. */
-  const release = (old: BikeModel) => {
-    scene.remove(old.root);
-    old.root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      if (o.geometry.userData.own) o.geometry.dispose();
-      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
-      for (const material of [o.material].flat() as THREE.Material[]) {
-        (material.userData.atlas as THREE.Texture | undefined)?.dispose();
-        material.dispose();
-      }
-    });
-  };
-
   const size = new THREE.Vector2();
   let last = performance.now();
   let frame = requestAnimationFrame(function draw(now) {
@@ -82,13 +68,13 @@ export function createPreview(canvas: HTMLCanvasElement) {
 
   return {
     show(look: Look) {
-      if (model) release(model);
+      if (model) disposeBike(model);
       model = createBikeModel({ ...look, env });
       scene.add(model.root);
     },
     dispose() {
       cancelAnimationFrame(frame);
-      if (model) release(model);
+      if (model) disposeBike(model);
       env.dispose();
       renderer.dispose();
       renderer.forceContextLoss();

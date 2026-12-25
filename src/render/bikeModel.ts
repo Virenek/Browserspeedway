@@ -79,13 +79,27 @@ function contactPatches() {
     return g.scale(long, wide, 1).rotateX(-Math.PI / 2).translate(x, 0.012, 0);
   };
   const g = mergeGeometries([patch(-0.65, 0.3, 0.13), patch(0.687, 0.26, 0.09)])!;
-  g.userData.own = true; // podgląd w Profilu zwalnia ją po przemalowaniu
+  g.userData.own = true; // zwalnia ją disposeBike
   return g;
+}
+
+/** Zdejmuje model ze sceny i z pamięci. Farby i nadruki ma własne, a geometrię w większości wspólną z innymi. */
+export function disposeBike(model: BikeModel) {
+  model.root.removeFromParent();
+  model.root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    if (o.geometry.userData.own) o.geometry.dispose();
+    if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
+    for (const material of [o.material].flat() as THREE.Material[]) {
+      if (material === blank) continue;
+      (material.userData.atlas as THREE.Texture | undefined)?.dispose();
+      material.dispose();
+    }
+  });
 }
 
 /** Motocykl z zawodnikiem; oś +x to przód. */
 export function createBikeModel(look: Look): BikeModel {
-  const { color: helmetColor, suit } = look;
   const root = new THREE.Group();
   const lean = new THREE.Group();
   root.add(lean);
@@ -100,7 +114,7 @@ export function createBikeModel(look: Look): BikeModel {
   front.add(frontParts);
   lean.add(head);
 
-  const rider = createRider(helmetColor, suit, look.env);
+  const rider = createRider(look);
   lean.add(rider.root);
   const pose = (posture: Posture = {}) => rider.pose(lean, frontParts, head.position, posture);
   const wheelie = (angle: number) => {
@@ -121,6 +135,7 @@ export function createBikeModel(look: Look): BikeModel {
       const part = (name: string) => parts.getObjectByName(name)!;
       const frontPart = part('front');
       const material = gearMaterial(look.env, bikeLivery(look));
+      look.shade?.receive(material);
       parts.traverse((o) => {
         if (o instanceof THREE.Mesh) o.material = material;
       });

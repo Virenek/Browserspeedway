@@ -6,7 +6,7 @@ import { standings } from '../sim/sim';
 import { innerRadius, locate } from '../sim/track';
 import type { Bike, State } from '../sim/types';
 import { RIDERS, type Look } from '../ui/riders';
-import { createBikeModel, type BikeModel } from './bikeModel';
+import { createBikeModel, disposeBike, type BikeModel } from './bikeModel';
 import { createDust } from './dust';
 import { createGroundShadows } from './groundShadow';
 import type { Point } from './ragdoll';
@@ -16,6 +16,7 @@ import { createLight, createSurroundings } from './light';
 import { createRuts } from './ruts';
 import { createGovernor, degrade, loadChoice, profileFor, type Choice, type Profile } from './quality';
 import { createStance, placeBike, postureOf, updateStance, type Stance } from './stance';
+import { createStadiumShade } from './stadiumShade';
 import { buildTrack } from './trackMesh';
 
 /** Kamera zza pleców. W split screenie połowa ekranu obcina boki, więc stoi dalej i patrzy szerzej. */
@@ -27,6 +28,7 @@ const CHASE = {
 /** Widoki przełączane na telefonie: zwykły, dalej, bliżej. W split screenie zawsze jest CHASE.split. */
 const WIDOKI = [CHASE.full, { back: 8, height: 4.2, fov: 65 }, { back: 4, height: 2.1, fov: 65 }];
 const WIDOK_KEY = 'zuzel.widok';
+const KEEP = 8; // motocykli w pamięci: ten bieg i poprzedni; w zawodach byłoby ich kilkadziesiąt
 
 /** Tylko czyta stan symulacji i interpoluje między dwoma krokami. */
 export function createView(cfg: Config) {
@@ -42,15 +44,16 @@ export function createView(cfg: Config) {
   // tylko dla motocykli: scene.environment rozjaśniłoby też tor i zawodników
   const env = createSurroundings(renderer);
 
-  let track = buildTrack(cfg, profile, renderer);
+  const stadiumShade = createStadiumShade(renderer);
+  let track = buildTrack(cfg, profile, renderer, stadiumShade);
   scene.add(track.group);
   let dust = createDust(profile.clods, profile.puffs);
   scene.add(dust.group);
   const ruts = createRuts();
   scene.add(ruts.mesh);
-  const ground = createGroundShadows(); // zamiast mapy cieni na niskiej jakości
+  const ground = createGroundShadows(stadiumShade); // zamiast mapy cieni na niskiej jakości
   scene.add(ground.mesh);
-  // obsada biegu; raz zbudowany motocykl zostaje na kolejne biegi
+  // obsada biegu; raz zbudowany motocykl czeka na kolejne biegi, najdawniej użyte są zwalniane
   let cast = RIDERS;
   const built = new Map<string, BikeModel>();
   const models: BikeModel[] = [];
@@ -82,6 +85,12 @@ export function createView(cfg: Config) {
     /* brak pamięci */
   }
 
+  /** Następna klatka dobierze motocykle od nowa: do innej obsady albo do jakości, która w biegu spadła. */
+  function recast() {
+    models.length = 0;
+    for (const m of built.values()) m.root.visible = false;
+  }
+
   const api = {
     debug: {
       renderer,
@@ -96,8 +105,7 @@ export function createView(cfg: Config) {
     },
     setCast(next: Look[]) {
       cast = next;
-      models.length = 0;
-      for (const m of built.values()) m.root.visible = false;
+      recast();
     },
     /** Dla dźwięku: gdzie stoją kamery i w którą stronę patrzą. */
     listeners(players: number) {
@@ -111,6 +119,7 @@ export function createView(cfg: Config) {
       choice = next;
       apply(profileFor(next));
       governor.reset();
+      recast();
       api.rebuildTrack();
     },
     /** Kamera widza: po własnym upadku online śledzi jadących. */
@@ -135,6 +144,7 @@ export function createView(cfg: Config) {
     },
     reset() {
       watching = false;
+      recast();
       for (const v of views) v.snap = true;
       jolts.length = 0;
       launches.length = 0;
@@ -145,7 +155,7 @@ export function createView(cfg: Config) {
     rebuildTrack() {
       scene.remove(track.group);
       track.dispose();
-      track = buildTrack(cfg, profile, renderer);
+      track = buildTrack(cfg, profile, renderer, stadiumShade);
       scene.add(track.group);
     },
     /** `players`: 1 = cały ekran, 2 = lewa i prawa połowa. */
@@ -251,12 +261,19 @@ export function createView(cfg: Config) {
   function addModel(i: number) {
     const look = cast[i % cast.length]!;
     // kevlar w kluczu: gracz może go zmienić na swoim koncie
-    const key = `${look.name} ${look.color} ${Object.values(look.suit).join(' ')}`;
+    const key = `${look.name} ${look.color} ${Object.values(look.suit).join(' ')} ${profile.paintScale}`;
     let m = built.get(key);
     if (!m) {
-      m = createBikeModel({ ...look, env });
-      built.set(key, m);
+      m = createBikeModel({ ...look, env, paintScale: profile.paintScale, shade: stadiumShade });
       scene.add(m.root);
+    }
+    // na końcu kolejki, więc zawodnicy z tego biegu są bezpieczni
+    built.delete(key);
+    built.set(key, m);
+    for (const [old, model] of built) {
+      if (built.size <= KEEP) break;
+      built.delete(old);
+      disposeBike(model);
     }
     m.root.visible = true;
     return m;

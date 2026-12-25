@@ -75,6 +75,12 @@ export const NOISE = /* glsl */ `
       f.z);
   }`;
 
+/** Niebo zahacza o krawędzie sprzętu i stroju, dzięki czemu ciemne części nie zlewają się w jedną plamę. */
+export const RIM = /* glsl */ `
+  float rim = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+  rim *= rim * rim * (0.5 + 0.5 * dot(normal, viewMatrix[1].xyz));
+  reflectedLight.indirectDiffuse += vec3(0.075, 0.087, 0.105) * rim;`;
+
 /** Szlaka przyschnięta na sprzęcie i stroju: ta z toru, ale ciemniejsza. */
 export const DIRT = shale(0.55, 0.62);
 
@@ -89,7 +95,7 @@ export interface Painted {
 export function gearMaterial(env: THREE.Texture | undefined, livery: THREE.Texture | null, painted?: Painted) {
   const material = new THREE.MeshStandardMaterial({ envMap: env ?? null, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
   material.name = 'sprzet';
-  if (livery) material.userData.atlas = livery; // podgląd w Profilu zwalnia ją po przemalowaniu
+  if (livery) material.userData.atlas = livery; // zwalnia ją disposeBike
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { livery: { value: livery }, dirt: { value: DIRT } }, painted?.uniforms);
     shader.vertexShader = shader.vertexShader
@@ -131,7 +137,8 @@ export function gearMaterial(env: THREE.Texture | undefined, livery: THREE.Textu
         `reflectedLight.indirectDiffuse *= vSkin.w;
         reflectedLight.indirectSpecular *= vSkin.w * vSkin.w;
         reflectedLight.directDiffuse *= 0.6 + 0.4 * vSkin.w;
-        reflectedLight.directSpecular *= vSkin.w;`,
+        reflectedLight.directSpecular *= vSkin.w;
+        ${RIM}`,
       )
       // światło nieba daje już lampa półkulista; z otoczenia bierzemy same odbicia, inaczej kolory blakną
       .replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', ''));
