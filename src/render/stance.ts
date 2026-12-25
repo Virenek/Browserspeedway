@@ -1,7 +1,7 @@
 /**
  * Sylwetka w czasie jazdy, tylko dla oka: jak głęboko leży motocykl, gdzie jest tułów, noga
  * i wzrok zawodnika. Wzorem są nagrania z zawodów. Fizyka o tym nie wie: jej pochylenie to
- * równowaga sił (w łuku stale ok. 57°), a prawdziwy motocykl w uślizgu leży płycej, bo
+ * równowaga sił (w łuku stale ok. 60°), a prawdziwy motocykl w uślizgu leży płycej, bo
  * podpiera go odsypany materiał, i zależy to od tego, jak bardzo jest złożony w uślizg.
  */
 import type { Config } from '../sim/config';
@@ -38,6 +38,8 @@ export interface Stance {
   gaze: Spring;
   /** uniesienie przodu przy mocnym gazie na wyjściu [rad] */
   pitch: Spring;
+  /** praca kierownicą wokół kierunku jazdy (-1..1), + w lewo */
+  bars: Spring;
   /** 0–1: lewa noga zdjęta z podnóżka i prowadzona po torze */
   leg: number;
   /** 0 na prostej, 1 w pełnym łuku */
@@ -75,7 +77,7 @@ export function createStance(name = ''): Stance {
       gaze: between(6, 0.18, 0.46),
       phase: between(7, 0, 50),
     },
-    lean: still(), hang: still(), tuck: still(), gaze: still(), pitch: still(),
+    lean: still(), hang: still(), tuck: still(), gaze: still(), pitch: still(), bars: still(),
     leg: 0, deep: 0, elbow: 0, shiver: 0, bob: 0, swing: 0, way: 0,
   };
 }
@@ -86,9 +88,10 @@ const ramp = (v: number, from: number, to: number) => {
   return x * x * (3 - 2 * x);
 };
 
-// częstotliwość [Hz] i tłumienie: motocykl jest cięższy od tułowia, a głowa najszybsza
+// częstotliwość [Hz] i tłumienie: motocykl nadąża za fizyką, a tułów jest od niego wolniejszy
 const SPRINGS = {
-  lean: { hz: 1.25, damping: 0.85 },
+  lean: { hz: 3.2, damping: 0.9 },
+  bars: { hz: 1.6, damping: 1 },
   hang: { hz: 1.05, damping: 0.8 },
   tuck: { hz: 0.9, damping: 0.85 },
   gaze: { hz: 1.7, damping: 1 },
@@ -138,18 +141,31 @@ export const postureOf = (s: Stance): Posture => ({
   leg: s.leg, stride: s.style.leg, elbow: s.elbow, bob: s.bob,
 });
 
-/** Pochylenie, do którego dąży motocykl: w uślizgu głębiej, a kontra w prawo tylko go prostuje. */
+/** Pochylenie w lewo: `into` 0–1 to samo wejście w łuk, a uślizg [rad] kładzie motocykl głębiej. */
+const lying = (into: number, slide: number) => 0.38 * Math.min(1, into) + 0.34 * clamp(slide, 0, rad(50));
+const FULL_SLIDE = rad(62); // uślizg przy pełnym skręcie, jak handling.maxSlipDeg
+
+/** Pochylenie z samej jazdy; w prawo motocykl kładzie się płycej. */
 function leanTarget(b: Pick<Bike, 'lean' | 'slip' | 'overSlip'>) {
-  if (b.lean <= 0) return Math.max(-0.17, b.lean * 0.2);
-  const slide = clamp(-b.slip, 0, rad(50));
+  if (b.lean <= 0) return Math.max(-0.42, b.lean * 0.45);
   // na granicy upadku motocykl kładzie się jeszcze niżej
-  return 0.38 * Math.min(1, b.lean) + 0.34 * slide + 0.9 * b.overSlip;
+  return lying(b.lean, -b.slip) + 0.9 * b.overSlip;
+}
+
+/**
+ * Zawodnik kładzie motocykl, zanim ten wejdzie w uślizg, i tak samo go podnosi: większość pochylenia
+ * bierze się z zadanego skrętu, a reszta z tego, jak motocykl naprawdę jedzie. W stałym łuku w lewo to to samo.
+ */
+function promptLean(b: Pick<Bike, 'lean' | 'slip' | 'tilt' | 'turn' | 'overSlip'>, speed: number) {
+  const turn = (b.tilt + 0.15 * (b.turn - b.tilt)) * ramp(speed, 5, 12);
+  const asked = turn > 0 ? lying(2 * turn, turn * FULL_SLIDE) : 0.95 * turn;
+  return 0.3 * leanTarget(b) + 0.7 * (asked + 0.9 * b.overSlip);
 }
 
 /** Jedna klatka. */
 export function updateStance(
   s: Stance,
-  b: Pick<Bike, 'lean' | 'slip' | 'turn' | 'throttle' | 'overSlip' | 'fallen' | 'vx' | 'vy'>,
+  b: Pick<Bike, 'lean' | 'slip' | 'turn' | 'throttle' | 'overSlip' | 'fallen' | 'vx' | 'vy' | 'front' | 'tilt'>,
   dt: number,
 ) {
   if (b.fallen) {
@@ -164,12 +180,13 @@ export function updateStance(
   const slide = clamp(-b.slip, 0, rad(50));
   // wygładzone, bo zderzenie zmienia kierunek jazdy w jednym kroku; prawie stojący nie ma uślizgu
   s.swing += (b.slip * ramp(speed, 1, 5) - s.swing) * (1 - Math.exp(-14 * dt));
-  const target = leanTarget(b) * (b.lean > 0 ? s.style.lean : 1);
+  const target = promptLean(b, speed) * (b.lean > 0 ? s.style.lean : 1);
   follow(s.lean, target, SPRINGS.lean, dt);
+  follow(s.bars, b.front, SPRINGS.bars, dt);
   s.deep = ramp(s.lean.x, 0.1, 0.42);
 
-  // zawodnik rusza pierwszy: tułów i noga idą za skrętem, a motocykl dopiero za nimi
-  const into = moving * ramp(b.turn, 0.08, 0.45);
+  // zawodnik rusza pierwszy, a motocykl zaraz za nim; `tilt` zamiast `turn`, żeby stukanie nie pompowało nogą
+  const into = moving * ramp(b.tilt, 0.08, 0.45);
   const want = Math.max(into, 0.9 * ramp(target, 0.18, 0.44));
   // w łuku stale pracuje ciałem, a nie zastyga w jednej pozie
   const w = s.way + s.style.phase;

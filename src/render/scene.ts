@@ -195,7 +195,9 @@ export function createView(cfg: Config) {
         const launch = (launches[i] ??= createLaunch());
         updateLaunch(launch, cur.phase, b, dt);
         model.wheelie(launch.pitch + stance.pitch.x);
-        model.front.rotation.y = b.fallen ? 0 : Math.max(-0.9, Math.min(0.9, b.slip - jolt.yaw + jolt.steer.x + stance.shiver));
+        // kierownica patrzy tak, jak przednie koło naprawdę ciągnie: na wejściu w łuk, potem w kontrę
+        const bars = b.slip + stance.bars.x * rad(cfg.wheels.frontPeakDeg);
+        model.front.rotation.y = b.fallen ? 0 : Math.max(-0.9, Math.min(0.9, bars - jolt.yaw + jolt.steer.x + stance.shiver));
         const turned = b.fallen ? 0 : (Math.hypot(b.vx, b.vy) * dt) / model.wheelRadius;
         for (const w of model.wheels) w.rotation.z -= turned;
         // p to stan sprzed upadku, więc ma jeszcze prędkość, z jaką zawodnik wylatuje

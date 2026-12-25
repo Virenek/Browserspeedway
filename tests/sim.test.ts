@@ -300,13 +300,13 @@ describe('rywale', { timeout: 120000 }, () => {
 
 describe('banda', () => {
   /** Motocykl tuż przy bandzie na prostej, z prędkością `into` w jej stronę. */
-  const hit = (into: number, steps = 1) => {
+  const hit = (into: number, steps = 1, throttle = 0) => {
     const state = racing(cfg, 1);
     const b = state.bikes[0]!;
     const { radius, straightWidth } = { ...cfg.track, radius: cfg.track.radius };
     Object.assign(b, { x: 0, y: -(radius - 1 + straightWidth - 0.505), vx: 20, vy: -into, heading: Math.atan2(-into, 20), throttle: 1 });
-    b.throttle = 0;
-    for (let i = 0; i < steps; i++) step(state, [{ throttle: 0, steer: 0 }], cfg);
+    b.throttle = throttle;
+    for (let i = 0; i < steps; i++) step(state, [{ throttle, steer: 0 }], cfg);
     return b;
   };
 
@@ -315,6 +315,27 @@ describe('banda', () => {
     expect(b.scrape).toBeGreaterThan(0);
     expect(b.wobble).toBe(0);
     expect(speedOf(b)).toBeGreaterThan(19.8);
+  });
+
+  it('na pełnym gazie nawet lekki kontakt zwalnia, zamiast dać się przyspieszyć', () => {
+    for (const into of [1.2, 2.5]) expect(speedOf(hit(into, 36, 1))).toBeLessThan(Math.hypot(20, into));
+  });
+
+  it('kto dociska się do bandy, zwalnia, ale nie staje', () => {
+    const state = racing(cfg, 1);
+    const b = state.bikes[0]!;
+    Object.assign(b, { x: -40, y: -(cfg.track.radius - 1 + cfg.track.straightWidth - 1.5), vx: 25, vy: 0, heading: 0, throttle: 1 });
+    let touched = 0;
+    let before = 0;
+    // w prawo aż do kontaktu, potem jeszcze 0,75 s jazdy przy bandzie
+    for (let i = 0; i < 240 && touched < 90; i++) {
+      if (!touched) before = speedOf(b);
+      step(state, [{ throttle: 1, steer: touched ? 0 : 1 }], cfg);
+      if (b.scrape > 0) touched++;
+    }
+    expect(touched).toBe(90);
+    expect(speedOf(b)).toBeLessThan(before);
+    expect(speedOf(b)).toBeGreaterThan(0.7 * before);
   });
 
   it('im mocniejsze uderzenie, tym większa strata prędkości', () => {

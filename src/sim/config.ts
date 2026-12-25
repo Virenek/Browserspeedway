@@ -42,10 +42,14 @@ export function defaultConfig() {
       ],
     },
     turn: {
-      fastRate: 1.2, // jak szybko pogłębia się skręt na początku (1/s)
-      softDepth: 0.7, // od tej głębokości skręt pogłębia się wolniej
+      tap: 0.2, // jaką część siły skrętu ma pierwsza chwila naciśnięcia
+      tapTime: 0.2, // po ilu sekundach trzymania skręt ma pełną siłę
+      inRate: 4, // jak szybko skręt dochodzi do softDepth (1/s); im bliżej, tym wolniej
+      reserve: 0.2, // zapas, dzięki któremu końcówka tego dochodzenia się nie wlecze
+      softDepth: 0.7, // od tej głębokości skręt pogłębia się w tempie slowRate
       slowRate: 0.035, // tempo powyżej softDepth (1/s)
-      releaseRate: 2.5, // jak szybko motocykl się prostuje po puszczeniu (1/s)
+      outRate: 4, // jak szybko skręt wygasa po puszczeniu (1/s); im płytszy, tym wolniej
+      outMin: 0.4, // najwolniejsze prostowanie (1/s), żeby doszedł do zera
       counterRate: 4.5, // jak szybko strzałka w przeciwną stronę go prostuje (1/s)
       maxRight: 0.5, // najgłębszy skręt w prawo
     },
@@ -55,14 +59,29 @@ export function defaultConfig() {
       lag: 0.12, // s, bezwładność gazu
     },
     tyre: {
-      mu: 1.55, // przyczepność (z uwzględnieniem podparcia o odsypany materiał)
-      peakSlipDeg: 40, // uślizg, przy którym boczna siła opony jest maksymalna
-      scrub: 0.45, // jaka część siły bocznej hamuje motocykl
+      mu: 1.8, // przyczepność (z uwzględnieniem podparcia o odsypany materiał)
+      peakSlipDeg: 60, // uślizg, przy którym boczna siła opony jest maksymalna
+      scrub: 0.55, // jaka część siły bocznej hamuje motocykl
+    },
+    // dwa koła: obrót bierze się z różnicy sił przodu i tyłu względem środka ciężkości
+    wheels: {
+      frontArm: 0.77, // m od środka ciężkości do przedniego koła
+      rearArm: 0.56, // m do tylnego
+      height: 0.45, // m, wysokość środka ciężkości w złożeniu; gaz odciąża przód
+      inertia: 0.15, // m², moment bezwładności obrotu / masa
+      tiltRate: 4, // jak szybko motocykl kładzie się za drobną zmianą skrętu (1/s); mało, żeby stukanie nim nie bujało
+      tiltBoost: 130, // o ile szybciej (1/s), gdy skręt mocno mu ucieka, czyli przy trzymaniu strzałki
+      camber: 0.2, // część przyczepności, którą daje samo pochylenie, zanim zacznie się uślizg
+      camberRight: 0.7, // to samo w prawo: tam motocykl skręca głównie pochyleniem
+      drop: 0.8, // m, o ile w pełnym złożeniu środek ciężkości schodzi w bok od linii kół
+      frontPeakDeg: 14, // kąt natarcia, przy którym przednie koło trzyma najmocniej
+      hands: 18, // jak szybko zawodnik koryguje kierownicę (1/s)
     },
     handling: {
       maxSlipDeg: 62, // uślizg docelowy przy pełnym skręcie
-      slipResponse: 6, // jak szybko motocykl osiąga zadany uślizg (1/s)
-      yawResponse: 13, // bezwładność obrotu (1/s)
+      rightSlipDeg: 24, // w prawo motocykl głównie się kładzie, tył prawie nie ucieka
+      slipResponse: 7, // jak szybko motocykl osiąga zadany uślizg (1/s)
+      yawResponse: 10, // jak mocno zawodnik koryguje obrót kierownicą (1/s)
       lowSpeedYaw: 0.9, // prędkość obrotu przy bardzo małej prędkości (rad/s)
       lowSpeed: 5, // m/s
     },
@@ -74,7 +93,7 @@ export function defaultConfig() {
     fall: {
       slipDeg: 50,
       slipTime: 0.2, // s ponad progiem, zanim nastąpi upadek
-      leanDeg: 62,
+      leanDeg: 66,
       fenceSpeed: 8, // m/s prostopadle do bandy
       grassDepth: 1.5, // m za krawężnikiem, dalej przy prędkości jest upadek
       grassSpeed: 8, // m/s
@@ -84,6 +103,8 @@ export function defaultConfig() {
       radius: 0.5,
       // siłę kontaktu mierzy prędkość prostopadła do bandy (m/s); upadek: fall.fenceSpeed
       touchSpeed: 1.8, // poniżej: dotknięcie i tarcie, powyżej: uderzenie
+      friction: 0.1, // tarcie: jaka część prędkości prostopadłej ubywa z prędkości wzdłuż bandy
+      gasOff: 0.2, // s, na tyle zawodnik zamyka gaz, gdy dotknie bandy
       scrapeDecel: 3, // m/s², tarcie przy jeździe po bandzie
       hitSlow: 0.3, // jaką część prędkości zabiera najmocniejsze uderzenie
       restitution: 0.15, // odbicie od bandy po uderzeniu

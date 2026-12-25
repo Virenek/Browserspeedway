@@ -48,7 +48,7 @@ także szerokości) to szacunek. Wymiary siedzą w `src/sim/tracks.ts`.
 ## Sterowanie
 - **← →** w menu – wybór kafelka
 - **Enter** – pod taśmę; **Spacja** – rusz, gdy taśma pójdzie w górę (wcześniej to falstart), dalej silnik ciągnie sam
-- **← →** (przytrzymaj) – skręt; im dłużej, tym głębiej. Przeciwna strzałka szybko prostuje
+- **← →** (przytrzymaj) – skręt; im dłużej, tym głębiej, a stuknięcie tylko lekko koryguje. Przeciwna strzałka szybko prostuje
 - **1–3** – poziom trudności (przed startem)
 - **Enter** po upadku lub mecie – od razu wyniki
 - **Po własnym upadku** bieg można powtórzyć od razu, a w turnieju tylko raz na cały turniej (Esc nie cofa tam wyniku).
@@ -77,7 +77,7 @@ Klawisze Enter, R, Esc i 1–3 są wspólne.
 
 ## Zasady
 - **Wewnętrzna linia:** oba koła za białą linią to wykluczenie. Wyjątek: wypchnięcie przez rywala albo ominięcie leżącego.
-- **Banda:** dotknięcie tylko trze i zwalnia, uderzenie chwieje motocyklem i zabiera prędkość, bardzo mocne wywraca.
+- **Banda:** dotknięcie trze i zwalnia, bo zawodnik na chwilę zamyka gaz; uderzenie chwieje motocyklem i zabiera prędkość, bardzo mocne wywraca.
 
 - **Sędzia** (`src/sim/referee.ts`) działa sam, według dodatków FIM do wyścigów torowych (art. 10.13–10.21).
   Gracze czytają te zasady w menu pod **Zasady** (`src/ui/rules.ts`); po zmianie sędziego popraw oba opisy:
