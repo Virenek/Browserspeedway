@@ -87,7 +87,9 @@ Klawisze Enter, R, Esc i 1–3 są wspólne.
   - na ostatnim okrążeniu, i gdy w powtórce nie miałby kto jechać, biegu się nie powtarza: winny odpada, a poszkodowany
     zachowuje miejsce i punkty.
 - **Kto zawinił:** jadący jeden za drugim – ten z tyłu; jadący obok siebie – ten, kto w ostatniej chwili zjechał w stronę
-  rywala o co najmniej 1 m bardziej (w pierwszym łuku 2 m). Liczy się upadek do 1 s po kontakcie. Najechanie na kogoś, kto
+  rywala o co najmniej 1 m bardziej (w pierwszym łuku 2 m). Kto wyprzedza, czyli przed chwilą był z tyłu, a nie obok, odpowiada,
+  gdy sam zjechał na rywala o co najmniej 1 m; wyprzedzanemu w łuku nie liczy się 2 m ruchu w bok, bo tyle daje zwykły tor
+  jazdy. Gdy żaden nie zjechał wyraźnie, winnego nie ma. Liczy się upadek do 1 s po kontakcie. Najechanie na kogoś, kto
   jedzie poniżej 60% prędkości najeżdżającego (np. po uderzeniu w bandę), jest bez winy, a popchnięty na kolejnego rywala
   nie odpowiada za to zderzenie.
 - **Online** wynik jest od razu, gdy żaden człowiek już nie jedzie; resztę biegu botów gra dolicza w tle.

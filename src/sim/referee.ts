@@ -1,17 +1,17 @@
 /**
  * Automatyczny sędzia. Zna dokładny ruch każdego motocykla, więc winnego wskazuje z danych, a nie „na oko”:
- * kto najechał od tyłu albo kto zjechał w stronę rywala. Gdy różnica jest mała, winnego nie ma.
+ * kto najechał od tyłu, kto źle wyprzedzał albo kto zjechał w stronę rywala. Gdy różnica jest mała, winnego nie ma.
  * Przepisy: dodatki FIM do wyścigów torowych, art. 10.13–10.21. Progi są tu, a nie w konfiguracji,
  * bo nie zmieniają fizyki.
  */
 import { isOut } from './bike';
 import { hypot } from './dmath';
 import type { Config } from './config';
-import { inFirstBend } from './rules';
+import { inBend, inFirstBend } from './rules';
 import { locate, trackLength } from './track';
 import type { Bike, Contact, Fault, Incident, Out, Referee, State } from './types';
 
-/** s, w których `lane` dogania położenie motocykla: to jest „przed chwilą” w ocenie zjechania */
+/** s, w których `lane` i `trail` doganiają motocykl: to jest „przed chwilą” w ocenie, kto co zrobił */
 const MEMORY = 0.5;
 /** s od kontaktu, w których upadek jest jego skutkiem */
 const AFTERMATH = 1;
@@ -23,21 +23,33 @@ export const CLEAR = 1;
 export const CLEAR_IN_FIRST_BEND = 2;
 /** m wzdłuż toru: poniżej jadą obok siebie, powyżej przedni jest już przed tylnym */
 const AHEAD = 1;
+/** m odrobione od przed chwili: tyle musi zyskać jadący z tyłu, żeby to było wyprzedzanie */
+const GAINED = 0.5;
+/** m, o ile w łuku schodzi do środka i wychodzi na zewnątrz każdy, także jadąc sam; wyprzedzanemu się to nie liczy */
+export const BEND_LINE = 2;
 /** przedni wolniejszy niż ta część prędkości tylnego to przeszkoda (np. po uderzeniu w bandę), nie wina najeżdżającego */
 const OBSTACLE = 0.6;
 
 const speed = (b: Bike) => hypot(b.vx, b.vy);
 
-/** Pamięć toru jazdy każdego zawodnika; woła symulacja w każdym kroku. */
-export function trackLane(b: Bike, cfg: Config, dt: number) {
-  b.lane += (locate(cfg, b.x, b.y).offset - b.lane) * Math.min(1, dt / MEMORY);
+/** Pamięć tego, gdzie każdy zawodnik jechał przed chwilą; woła symulacja w każdym kroku. */
+export function remember(b: Bike, cfg: Config, dt: number) {
+  const k = Math.min(1, dt / MEMORY);
+  b.lane += (locate(cfg, b.x, b.y).offset - b.lane) * k;
+  b.trail += (b.distance - b.trail) * k;
 }
 
-/** m, o ile `b` jest na torze przed `a`. Okrążenia się nie liczą: dublowany jedzie przed liderem, który go dogania. */
-function lead(a: Bike, b: Bike, cfg: Config) {
+/** m, o ile `b` jest na torze przed `a` (a dla `trail`: był przed chwilą). Okrążenia się nie liczą: dublowany jedzie przed liderem, który go dogania. */
+function lead(a: Bike, b: Bike, cfg: Config, at: 'distance' | 'trail' = 'distance') {
   const length = trackLength(cfg);
-  const d = b.distance - a.distance;
+  const d = b[at] - a[at];
   return d - length * Math.round(d / length);
+}
+
+/** Czy `b` właśnie wyprzedza `a`: przed chwilą był za nim, a nie obok, i od tamtej pory go dogania. */
+function passing(b: Bike, a: Bike, cfg: Config) {
+  const before = lead(b, a, cfg, 'trail');
+  return before > AHEAD && before - lead(b, a, cfg) > GAINED;
 }
 
 /** Kto zawinił kontakt: 0 = `a`, 1 = `b`, null = nie wiadomo. */
@@ -46,10 +58,11 @@ function blame(a: Bike, b: Bike, cfg: Config): { who: 0 | 1 | null; how: Fault |
   const [rear, front] = gap > 0 ? [a, b] : [b, a];
   const beside = Math.abs(gap) <= AHEAD;
   const guilty = (bike: Bike, how: Fault) => ({ who: bike === a ? (0 as const) : (1 as const), how });
+  const nobody = { who: null, how: null };
+  const passer = passing(rear, front, cfg) ? rear : passing(front, rear, cfg) ? front : null;
   const apart = front.lane - rear.lane;
   const sameLane = Math.abs(apart) < SAME_LANE;
-  if (sameLane && !beside)
-    return speed(front) < OBSTACLE * speed(rear) ? { who: null, how: null } : guilty(rear, 'rear');
+  if (sameLane && !beside && passer !== front) return speed(front) < OBSTACLE * speed(rear) ? nobody : guilty(rear, 'rear');
   const now = { front: locate(cfg, front.x, front.y).offset, rear: locate(cfg, rear.x, rear.y).offset };
   // po dłuższym spychaniu tory jazdy się schodzą i strony widać już tylko po tym, gdzie motocykle są teraz
   const side = Math.sign(sameLane ? now.front - now.rear : apart);
@@ -57,7 +70,17 @@ function blame(a: Bike, b: Bike, cfg: Config): { who: 0 | 1 | null; how: Fault |
   const byFront = -side * (now.front - front.lane);
   const byRear = side * (now.rear - rear.lane);
   const crowd = inFirstBend(cfg, a) || inFirstBend(cfg, b);
-  if (Math.abs(byFront - byRear) < (crowd ? CLEAR_IN_FIRST_BEND : CLEAR)) return { who: null, how: null };
+  const clear = crowd ? CLEAR_IN_FIRST_BEND : CLEAR;
+  if (passer) {
+    // wyprzedzający odpowiada za to, że zjechał na rywala; wyprzedzany dopiero za to, co zjechał ponad zwykły tor jazdy
+    const passed = passer === rear ? front : rear;
+    const [byPasser, byPassed] = passer === rear ? [byRear, byFront] : [byFront, byRear];
+    const excess = byPassed - byPasser - (inBend(cfg, passed) ? BEND_LINE : 0);
+    if (excess >= clear) return guilty(passed, 'cut');
+    const reckless = crowd ? byPasser - byPassed >= clear : byPasser >= clear && excess <= 0;
+    return reckless && speed(passed) >= OBSTACLE * speed(passer) ? guilty(passer, 'pass') : nobody;
+  }
+  if (Math.abs(byFront - byRear) < clear) return nobody;
   if (byRear > byFront) return guilty(rear, 'side');
   return guilty(front, beside ? 'side' : 'cut');
 }
