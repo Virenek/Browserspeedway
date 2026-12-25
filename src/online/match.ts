@@ -98,7 +98,7 @@ export function createMatch(lobby: Lobby, msg: StartMsg, cfg: Config) {
     tick(local: Input) {
       const moved = session.advance(local);
       const pkt = session.outgoing(msg.run);
-      if (pkt) lobby.send({ t: 'in', ...pkt });
+      if (pkt && msg.slots.length > 1) lobby.send({ t: 'in', ...pkt }); // z samymi botami nie ma do kogo
       return moved;
     },
     /**

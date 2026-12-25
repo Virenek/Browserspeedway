@@ -23,7 +23,7 @@ export function parseCode(input: string) {
 }
 
 export interface Member {
-  /** stały w obrębie połączenia; to klucz w Presence */
+  /** stały, dopóki jesteśmy w pokoju, także po zerwaniu połączenia */
   id: string;
   nick: string;
   joinedAt: number;

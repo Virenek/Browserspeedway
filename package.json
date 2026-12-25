@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run typecheck && vite build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p relay",
+    "relay": "wrangler dev -c relay/wrangler.jsonc --port 8787",
+    "relay:deploy": "wrangler deploy -c relay/wrangler.jsonc",
     "sounds": "node scripts/prepare-audio.mjs",
     "models:bike": "blender -b --factory-startup --python scripts/bike.py",
     "models:trees": "blender -b --factory-startup --python scripts/trees.py",
@@ -26,6 +28,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@electric-sql/pglite": "^0.6.3",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
@@ -35,6 +38,7 @@
     "sharp": "^0.35.6",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }

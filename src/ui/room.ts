@@ -366,10 +366,10 @@ export function createRoomDialog(
     dialog.innerHTML = entryHtml(nick);
     if (!dialog.open) dialog.showModal();
     dialog.querySelector<HTMLInputElement>(nick ? 'input[name=code]' : 'input[name=nick]')!.focus();
-    void listPublic((rooms) => {
+    stopList = listPublic((rooms) => {
       const ul = dialog.querySelector('.rooms');
       if (ul && !lobby) ul.innerHTML = roomsHtml(rooms);
-    }).then((stop) => (dialog.open && !lobby ? (stopList = stop) : stop()));
+    });
   };
   const exitRoom = () => {
     leave();

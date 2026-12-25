@@ -22,12 +22,18 @@ export interface Packet {
 }
 
 const IDLE: Input = { throttle: 0, steer: 0 };
-/** Co ile kroków wysyłamy paczkę, gdy nic się nie zmieniło (żeby rywal wiedział, że jesteśmy). */
-export const HEARTBEAT = 8;
+/**
+ * Co ile kroków wysyłamy paczkę, gdy nic się nie zmieniło (żeby rywal wiedział, że jesteśmy). Zmiana sterowania
+ * idzie od razu, więc rzadszy sygnał nie opóźnia obrazu, a przekaźnik ma dzienny limit wiadomości.
+ */
+export const HEARTBEAT = 16;
 /** O ile kroków wolno wyprzedzić najwolniejszego gracza; dalej czekamy (to też wyrównuje zegary). */
-export const MAX_AHEAD = 60;
-/** Różnica wyprzedzeń, od której kto jest z przodu, zwalnia: opuszcza co ósmy krok. */
-const DRIFT = 8;
+export const MAX_AHEAD = 68;
+/**
+ * Różnica wyprzedzeń, od której kto jest z przodu, zwalnia: opuszcza co ósmy krok. Nie mniej niż HEARTBEAT,
+ * bo o tyle wyprzedzenie waha się samo między paczkami.
+ */
+const DRIFT = HEARTBEAT;
 const SKIP_EVERY = 8;
 /** Ile kroków wstecz trzymamy migawki ponad to, co ustalone (zapas na różnice w rozstrzyganiu odpadnięcia gracza). */
 const KEEP = 150;
