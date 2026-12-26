@@ -115,10 +115,10 @@ export function createScreens(
     /** Gotowy ekran (turniej). Tabela odświeżana po każdym biegu rywali zostaje tam, gdzie gracz ją przewinął. */
     page(html: string) {
       inMenu = false;
-      const table = () => root.querySelector('.card.tournament');
-      const top = table()?.scrollTop ?? 0;
+      const card = () => root.querySelector('.card.tournament');
+      const top = card()?.scrollTop ?? 0;
       show(html);
-      table()?.scrollTo(0, top);
+      card()?.scrollTo(0, top);
     },
     hide() {
       inMenu = false;

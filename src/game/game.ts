@@ -524,7 +524,9 @@ export function startGame() {
         stepOnline();
         continue;
       }
-      if (mode === 'menu' || mode === 'table' || mode === 'computing' || mode === 'stopped') {
+      // po wykluczeniu wynik jest z workera, a bieg w tle stoi: puszczony od nowa zapisałby się drugi raz
+      const excluded = mode === 'results' && state.phase !== 'finished';
+      if (mode === 'menu' || mode === 'table' || mode === 'computing' || mode === 'stopped' || excluded) {
         controls.reset(); // spacja poza biegiem nie może dać falstartu
         continue;
       }

@@ -9,7 +9,7 @@ const workerLimit = () => Math.max(1, Math.min(4, (navigator.hardwareConcurrency
 const spawnWorker = () => new Worker(new URL('./bots.worker.ts', import.meta.url), { type: 'module' });
 
 export function createBots(cfg: Config, spawn = spawnWorker, limit = workerLimit()) {
-  /** numer biegu → wynik, także ten, który się jeszcze liczy */
+  /** numer biegu → wynik, także ten, który się jeszcze liczy; tylko z jednego turnieju, więc przed następnym trzeba `stop()` */
   const results = new Map<number, Promise<Result>>();
   let queue: { job: Job; done: (result: Result) => void }[] = [];
   const workers = new Set<Worker>();
@@ -33,7 +33,9 @@ export function createBots(cfg: Config, spawn = spawnWorker, limit = workerLimit
     run(t: Tournament, heat: Heat, without = false): Promise<Result> {
       const known = results.get(heat.index);
       if (known) return known;
-      const result = new Promise<Result>((done) => queue.push({ job: { tournament: { ...t }, heat, cfg, without }, done }));
+      // falstarty i decyzje sędziego dotyczą tylko biegu gracza; biegi po nim zaczynają od zera
+      const tournament: Tournament = without ? { ...t } : { ...t, falseStarts: 0, stopped: undefined };
+      const result = new Promise<Result>((done) => queue.push({ job: { tournament, heat, cfg, without }, done }));
       results.set(heat.index, result);
       if (workers.size < limit) {
         const worker = spawn();

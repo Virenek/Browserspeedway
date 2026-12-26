@@ -3,6 +3,7 @@ import { createBots } from '../src/competition/bots';
 import type { Job } from '../src/competition/bots.worker';
 import { createTournament, heatAt, type Result } from '../src/competition/tournament';
 import { defaultConfig } from '../src/sim/config';
+import { firstRun } from '../src/sim/referee';
 
 /** Worker, który odpowiada dopiero, gdy test mu każe. */
 class FakeWorker {
@@ -74,14 +75,16 @@ describe('biegi rywali w workerach', () => {
     expect(arrived).toBe(0);
   });
 
-  it('zamówiony bieg pamięta falstarty z chwili zamówienia', () => {
+  it('falstarty i decyzja sędziego idą tylko z biegiem wykluczonego gracza, a nie z biegami rywali', () => {
     const { t, run, workers } = setup(1);
     t.falseStarts = 2;
+    t.stopped = { times: 1, referee: firstRun() };
     void run(0, true);
     void run(1);
-    t.falseStarts = 0;
-    expect(workers[0]!.job).toMatchObject({ without: true, tournament: { falseStarts: 2 } });
+    expect(workers[0]!.job).toMatchObject({ without: true, tournament: { falseStarts: 2, stopped: { times: 1 } } });
     workers[0]!.finish();
-    expect(workers[0]!.job).toMatchObject({ without: false, tournament: { falseStarts: 2 } });
+    expect(workers[0]!.job!.without).toBe(false);
+    expect(workers[0]!.job!.tournament.falseStarts).toBe(0);
+    expect(workers[0]!.job!.tournament.stopped).toBeUndefined();
   });
 });
