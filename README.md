@@ -22,7 +22,8 @@ Sam i We dwóch mają ekran ustawień biegu; Online i Profil to ekrany w oknie n
 ## Turniej indywidualny
 Na razie w single playerze. 16 zawodników, 20 biegów, punkty 3-2-1-0; każdy jedzie 5 razy
 i z każdym spotyka się raz. Potem baraż miejsc 3–6 i finał (1–2 oraz dwaj z barażu).
-Tor i poziom wybiera się przed turniejem. Biegi bez gracza liczy w tle ta sama symulacja.
+Tor i poziom wybiera się przed turniejem. Biegi bez gracza liczy w tle ta sama symulacja,
+po kilka naraz, już gdy gracz ogląda wyniki; tabela zmienia się po każdym.
 Pierwszy falstart powtarza start, drugi w tym samym biegu wyklucza; biegu nie da się powtórzyć
 klawiszem R. Turniej zapisuje się w przeglądarce po każdym biegu.
 
@@ -113,7 +114,7 @@ do schowka jako JSON; na stałe wpisuje się je w `src/sim/config.ts`.
 
 ## Układ kodu
 - `src/sim/` – symulacja 120 Hz, bez Three.js i DOM (rywale w `sim/ai/`)
-- `src/competition/` – zawodnicy, program biegów, punkty, zapis i worker liczący biegi botów
+- `src/competition/` – zawodnicy, program biegów, punkty, zapis i biegi rywali liczone po kilka naraz w workerach
 - `src/input/` – klawiatura i przyciski dotykowe → `{ throttle, steer }`
 - `src/render/` – Three.js, tylko czyta stan
 - `src/game/` – pętla i stany gry

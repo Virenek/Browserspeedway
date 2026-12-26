@@ -2,7 +2,7 @@ import { createAccount, type Account } from '../account/account';
 import { trackHeat, trackVisit, type GameMode } from '../account/analytics';
 import { ENABLED } from '../account/config';
 import { createAudio } from '../audio/audio';
-import type { Job } from '../competition/bots.worker';
+import { createBots } from '../competition/bots';
 import { heatResult, setupHeat, type Setup } from '../competition/heat';
 import { clearTournament, loadTournament, saveTournament } from '../competition/storage';
 import {
@@ -11,6 +11,7 @@ import {
   nextHeat,
   playerRides,
   record,
+  rivalHeats,
   type Heat,
   type Result,
   type Tournament,
@@ -37,7 +38,7 @@ import { RIDERS, type Look } from '../ui/riders';
 import { createScreens } from '../ui/screens';
 import { stopText } from '../ui/verdict';
 import { createTouch } from '../ui/touch';
-import { computingHtml, heatHtml, tournamentHtml } from '../ui/tournament';
+import { heatHtml, tournamentHtml } from '../ui/tournament';
 
 const FALSE_START_PAUSE = 2.5; // s
 const RESULTS_DELAY = 1.5; // s od końca biegu do tabeli
@@ -77,7 +78,7 @@ export function startGame() {
   let tour: Tournament | null = null;
   /** bieg turniejowy, który stoi pod taśmą albo trwa */
   let current: { heat: Heat; setup: Setup } | null = null;
-  let worker: Worker | null = null; // liczy bieg bez gracza
+  const bots = createBots(cfg); // liczy biegi bez gracza
 
   /** `referee`: powtórka tego samego biegu na zasadach sędziego; bez tego bieg jest nowy. W turnieju pamięta je turniej. */
   const restart = (referee: Referee = firstRun()) => {
@@ -129,21 +130,11 @@ export function startGame() {
     record(tour!, result);
     saveTournament(tour!);
     screens.page(heatHtml(current!.heat.title, result));
+    startRivals(tour!); // liczą się, gdy gracz ogląda wyniki, więc potem czeka krócej albo wcale
   };
 
-  const stopWorker = () => {
-    worker?.terminate();
-    worker = null;
-  };
-
-  const simulate = (heat: Heat, without: boolean, done: (result: Result) => void) => {
-    stopWorker();
-    worker = new Worker(new URL('../competition/bots.worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = ({ data }: MessageEvent<Result>) => {
-      stopWorker();
-      done(data);
-    };
-    worker.postMessage({ tournament: tour!, heat, cfg, without } satisfies Job);
+  const startRivals = (t: Tournament) => {
+    for (const heat of rivalHeats(t)) void bots.run(t, heat);
   };
 
   const setTrack = (next: number) => {
@@ -162,24 +153,26 @@ export function startGame() {
   };
 
   const leaveTournament = () => {
-    stopWorker();
+    bots.stop();
     tour = current = null;
     view.setCast(RIDERS);
     hud.cast(RIDERS);
   };
 
-  /** Rozgrywa biegi bez gracza, po jednym, i pokazuje tabelę. */
+  /** Dopisuje po kolei wyniki biegów bez gracza i po każdym odświeża tabelę. */
   const openTable = () => {
     const t = tour!;
     const heat = nextHeat(t);
     if (heat && !playerRides(heat)) {
       enter('computing');
-      screens.page(computingHtml(heat));
-      return simulate(heat, false, (result) => {
+      screens.page(tournamentHtml(t, true));
+      startRivals(t);
+      void bots.run(t, heat).then((result) => {
         record(t, result);
         saveTournament(t);
         openTable();
       });
+      return;
     }
     // wyjście z gry tuż po drugim falstarcie nie cofa wykluczenia
     if (heat && t.falseStarts > 1) {
@@ -202,10 +195,10 @@ export function startGame() {
 
   /** Drugi falstart w biegu: gracz wykluczony, rywale jadą bez niego. */
   const excludePlayer = () => {
-    const { heat } = current!;
+    const t = tour!;
     enter('computing');
-    screens.page(computingHtml(heat));
-    simulate(heat, true, (result) => {
+    screens.page(tournamentHtml(t, true));
+    void bots.run(t, current!.heat, true).then((result) => {
       mode = 'results';
       showHeat(result);
     });
@@ -531,7 +524,9 @@ export function startGame() {
         stepOnline();
         continue;
       }
-      if (mode === 'menu' || mode === 'table' || mode === 'computing' || mode === 'stopped') {
+      // po wykluczeniu wynik jest z workera, a bieg w tle stoi: puszczony od nowa zapisałby się drugi raz
+      const excluded = mode === 'results' && state.phase !== 'finished';
+      if (mode === 'menu' || mode === 'table' || mode === 'computing' || mode === 'stopped' || excluded) {
         controls.reset(); // spacja poza biegiem nie może dać falstartu
         continue;
       }
