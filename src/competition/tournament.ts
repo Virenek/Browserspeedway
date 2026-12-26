@@ -103,6 +103,16 @@ export const nextHeat = (t: Tournament) => heatAt(t, t.results.length);
 
 export const playerRides = (heat: Heat) => heat.riders.includes(PLAYER);
 
+/** Biegi rywali do najbliższego startu gracza. Wyniki jednych nie zmieniają drugich; baraż i finał dochodzą, gdy znana jest obsada. */
+export function rivalHeats(t: Tournament): Heat[] {
+  const heats: Heat[] = [];
+  for (let i = t.results.length; ; i++) {
+    const heat = heatAt(t, i);
+    if (!heat || playerRides(heat)) return heats;
+    heats.push(heat);
+  }
+}
+
 export function record(t: Tournament, result: Result) {
   t.results.push(result);
   t.falseStarts = 0;

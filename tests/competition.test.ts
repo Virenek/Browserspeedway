@@ -9,6 +9,7 @@ import {
   nextHeat,
   playerRides,
   record,
+  rivalHeats,
   table,
   type Heat,
   type Result,
@@ -59,6 +60,61 @@ describe('przebieg turnieju', () => {
 
   it('finału nie widać, zanim nie pojedzie baraż', () => {
     expect(heatAt(playUntil(createTournament(5, 1, 0), 20), 21)).toBeNull();
+  });
+});
+
+describe('biegi rywali', () => {
+  const titles = (t: Tournament) => rivalHeats(t).map((h) => h.title);
+  /** Gracz z numerem 13 jedzie w biegach 4, 5, 12, 14 i 19. */
+  const thirteenth = () => {
+    const t = createTournament(5, 1, 0);
+    const rest = t.numbers.filter((r) => r !== PLAYER);
+    return { ...t, numbers: [...rest.slice(0, 12), PLAYER, ...rest.slice(12)] };
+  };
+
+  it('to wszystkie do najbliższego startu gracza', () => {
+    const t = thirteenth();
+    expect(titles(t)).toEqual(['Bieg 1', 'Bieg 2', 'Bieg 3']);
+    expect(titles(playUntil(t, 3))).toEqual([]);
+    expect(titles(playUntil(t, 5))).toEqual(['Bieg 6', 'Bieg 7', 'Bieg 8', 'Bieg 9', 'Bieg 10', 'Bieg 11']);
+  });
+
+  it('baraż i finał dochodzą dopiero, gdy znana jest ich obsada', () => {
+    const last: typeof byIndex = (heat) => byIndex(heat).sort((a, b) => b.rider - a.rider).map((e, i) => ({ ...e, points: 3 - i }));
+    const t = thirteenth();
+    while (t.results.length < 19) record(t, last(nextHeat(t)!)); // gracz zawsze ostatni
+    expect(titles(t)).toEqual(['Bieg 20']);
+    record(t, last(nextHeat(t)!));
+    expect(titles(t)).toEqual(['Baraż']);
+    record(t, last(nextHeat(t)!));
+    expect(titles(t)).toEqual(['Finał']);
+    record(t, last(nextHeat(t)!));
+    expect(titles(t)).toEqual([]);
+  });
+
+  it('bieg policzony z wyprzedzeniem jest ten sam co po poprzednich', () => {
+    const t = playUntil(thirteenth(), 5);
+    const ninth = heatAt(t, 8)!;
+    const before = setupHeat(t, ninth, defaultConfig());
+    playUntil(t, 8);
+    expect(setupHeat(t, nextHeat(t)!, defaultConfig())).toEqual(before);
+  });
+
+  it('w czasie czekania widać tabelę z punktami i kto teraz jedzie, ale nie da się ruszyć pod taśmę', () => {
+    const t = playUntil(thirteenth(), 7);
+    const html = tournamentHtml(t, true);
+    expect(html).toContain('Teraz: Bieg 8 z 20');
+    expect(html).toContain('class="standings"');
+    expect(html).toContain('Jadą rywale…');
+    expect(html).not.toContain('data-command="go"');
+    expect(html).not.toContain('data-abandon');
+  });
+
+  it('po drugim falstarcie gracz jest w obsadzie jako wykluczony', () => {
+    const t = playUntil(thirteenth(), 3);
+    expect(tournamentHtml(t)).not.toContain('wykluczony');
+    t.falseStarts = 2;
+    expect(tournamentHtml(t, true)).toContain('wykluczony');
   });
 });
 
