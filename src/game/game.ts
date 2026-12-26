@@ -31,6 +31,7 @@ import { DT } from '../sim/sim';
 import { selectTrack } from '../sim/tracks';
 import type { Incident, Referee, State } from '../sim/types';
 import { createAccountDialog } from '../ui/account';
+import { createSoonDialog } from '../ui/soonPage';
 import { rotated } from '../ui/device';
 import { createHud } from '../ui/hud';
 import { createRoomDialog, matchAfter, onlineResultsHtml } from '../ui/room';
@@ -448,6 +449,7 @@ export function startGame() {
   const screens = createScreens(command, audio, cfg.ai.level, {
     online: () => rooms.open(),
     profile: () => profile.open(signedIn),
+    soon: () => soon.open(),
   }, {
     chosen: CHOICES.indexOf(loadChoice()),
     choose(index) {
@@ -466,6 +468,7 @@ export function startGame() {
     },
   });
   const profile = createAccountDialog(accounts);
+  const soon = createSoonDialog();
   const rooms = createRoomDialog(
     () => signedIn?.profile?.nick,
     () => ({ track, level: cfg.ai.level }),

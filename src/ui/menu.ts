@@ -104,6 +104,8 @@ function tile(v: MenuView, i: number) {
 
 const PRIVACY = '<a class="privacy" href="prywatnosc.html" target="_blank">Polityka prywatności</a>';
 
+const TEASER = `<div class="teaser"><strong>Wkrótce</strong><p>Wyzwanie dnia, turnieje dla 16 osób i trening z duchami.</p><button data-soon>Zobacz</button></div>`;
+
 function home(v: MenuView) {
   const tools = v.phone
     ? ''
@@ -121,6 +123,7 @@ function home(v: MenuView) {
       <div class="tape" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="gates">${TILES.map((_, i) => tile(v, i)).join('')}</div>
     </div>
+    ${TEASER}
     ${foot}`;
 }
 
@@ -144,7 +147,7 @@ function setup(v: MenuView) {
       ${seg('Tor', 'track', tracks, v.track ?? 0)}
       ${seg('Grafika', 'quality', QUALITY, v.quality ?? 0)}
       <button class="start" data-command="go"><span>Pod taśmę</span><kbd>Enter ↵</kbd></button>
-      ${duo ? '' : soonHtml('ranking', 'ghost')}
+      ${duo ? '' : soonHtml('challenge', 'ghosts')}
     </div>`;
 }
 

@@ -31,7 +31,7 @@ export function createScreens(
   onCommand: (c: Command) => void,
   sound: Sound,
   level: number,
-  open: { online(): void; profile(): void },
+  open: { online(): void; profile(): void; soon(): void },
   graphics: { chosen: number; choose(index: number): void },
 ) {
   const root = document.getElementById('screen')!;
@@ -70,6 +70,7 @@ export function createScreens(
     if (!data) return;
     if (data.command) onCommand(data.command as 'go' | 'reset' | 'results' | 'menu');
     else if (data.back !== undefined) back();
+    else if (data.soon !== undefined) open.soon();
     else if (data.track !== undefined) onCommand({ track: Number(data.track) });
     else if (data.quality !== undefined) {
       menu.quality = Number(data.quality);

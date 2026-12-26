@@ -1,0 +1,58 @@
+/* Strona „Wkrótce”: przewijana, układ okien jak w account.css. */
+.page .coming { max-width: 1200px; gap: 16px; }
+.coming .lead { font-size: 18px; font-weight: 700; }
+.coming > h3 { margin-top: 24px; font-size: 34px; }
+.coming .lane > p { font-size: 17px; font-weight: 600; }
+.coming .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.coming .picture { display: flex; align-items: center; justify-content: center; height: 130px; background: #ffffff14; }
+.coming .picture img { width: 50%; height: 120px; object-fit: contain; }
+.coming ul { margin: 0; padding: 0; list-style: none; }
+.coming .cards ul { display: flex; flex-direction: column; gap: 6px; font-size: 16px; }
+.coming .cards li { position: relative; padding-left: 20px; }
+.coming .cards li::before { content: ''; position: absolute; left: 0; top: 8px; width: 9px; height: 9px; background: #f7d000; }
+
+.coming .gains { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: center; gap: 28px; }
+.gains > img { width: 100%; }
+.gains ul { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 28px; }
+.gains li { display: grid; grid-template-columns: 48px 1fr; gap: 14px; }
+.gains li > span { display: flex; align-items: flex-start; justify-content: center; }
+.gains strong { color: #f7d000; font: 400 40px/1 Anton, Impact, sans-serif; }
+.gains h4 { margin: 0; font: 400 23px/1.2 Anton, Impact, sans-serif; text-transform: uppercase; }
+.gains p { margin-top: 4px; font-size: 16px; }
+.coming .fair { padding: 18px 24px; background: #f7d000; color: #141210; font-size: 17px; font-weight: 600; }
+
+.coming table { width: 100%; }
+.coming :is(th, td) { height: 38px; box-sizing: border-box; padding: 0 14px; font-size: 17px; font-weight: 600; opacity: 1; }
+.coming thead :is(th, td) { border-bottom: 2px solid #fff; font-size: 14px; }
+.coming tbody tr:last-child > * { border-bottom: 0; }
+.coming dl { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 32px; margin: 0; }
+.coming dt { text-align: left; font-size: 18px; font-weight: 800; }
+.coming dd { margin: 4px 0 0; font-size: 16px; opacity: 1; }
+
+@media (max-width: 860px) {
+  html:not(.phone) .coming :is(.cards, .gains, .gains ul, dl) { grid-template-columns: 1fr; }
+  html:not(.phone) .gains > img { max-width: 300px; }
+}
+
+html.phone .coming .lead { font-size: 14px; }
+html.phone .page .coming > h3 { margin-top: 12px; font-size: 24px; }
+html.phone .coming .lane { overflow: visible; }
+html.phone .coming .cards { gap: 12px; }
+html.phone .coming .lane > p { font-size: 14px; }
+html.phone .coming .picture { height: 70px; }
+html.phone .coming .picture :is(img, svg) { height: 64px; }
+html.phone .coming .cards ul { font-size: 13px; }
+html.phone .coming .cards li { padding-left: 14px; }
+html.phone .coming .cards li::before { top: 6px; width: 7px; height: 7px; }
+html.phone .coming .gains { grid-template-columns: 1fr; }
+html.phone .gains > img { display: none; }
+html.phone .gains ul { gap: 14px 18px; }
+html.phone .gains li { grid-template-columns: 38px 1fr; gap: 10px; }
+html.phone .gains li > span svg { width: 34px; height: 38px; }
+html.phone .gains strong { font-size: 30px; }
+html.phone .gains h4 { font-size: 18px; }
+html.phone .coming .fair { padding: 12px 14px; font-size: 14px; }
+html.phone .coming :is(th, td) { height: 34px; padding: 0 8px; font-size: 14px; }
+html.phone .coming dl { gap: 14px 18px; }
+html.phone .coming dt { font-size: 14px; }
+html.phone .coming dd { font-size: 13px; }
