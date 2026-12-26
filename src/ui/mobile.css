@@ -74,6 +74,10 @@ html.phone .menu .gate { justify-content: flex-end; gap: 4px; padding: 10px 12px
 html.phone .gate .no { font-size: 40px; }
 html.phone .gate .name { font-size: 24px; }
 html.phone .gate .desc { margin-top: 4px; font-size: 13px; line-height: 1.35; }
+html.phone .teaser { flex-wrap: nowrap; gap: 14px; margin: 0 0 8px; padding: 6px 6px 6px 14px; }
+html.phone .teaser strong { font-size: 20px; }
+html.phone .teaser p { font-size: 13px; }
+html.phone .menu .teaser button { min-height: 44px; padding: 0 14px; font-size: 15px; }
 html.phone .foot { display: flex; flex-shrink: 0; align-items: center; gap: 8px; }
 html.phone .foot .privacy { margin: 0 auto 0 0; font-size: 13px; }
 html.phone .foot button { min-height: 44px; padding: 0 14px; border: 2px solid #fff; font-weight: 800; }
